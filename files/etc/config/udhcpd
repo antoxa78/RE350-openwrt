@@ -1,0 +1,3 @@
+config udhcpd 'lan'
+	option enabled '1'
+	option autodetect '1'

@@ -1,0 +1,4 @@
+# No dnsmasq/odhcpd in this image. DHCP is provided by BusyBox udhcpd.
+config dhcp 'lan'
+	option interface 'lan'
+	option ignore '1'

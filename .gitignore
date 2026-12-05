@@ -1,0 +1,19 @@
+# Large build tree and source checkout (also contains baked credentials)
+/build/
+
+# Prebuilt firmware images contain the baked Wi-Fi PSK; keep them local.
+/images/
+/images-baked/
+/images-trim/
+/images-custom/*.bin
+*.bin
+
+# The real AP config contains the Wi-Fi PSK. Keep it local and use
+# examples/wireless.example as the template.
+/files/etc/config/wireless
+
+# Local logs and transient files
+*.log
+*.pid
+*.pyc
+__pycache__/

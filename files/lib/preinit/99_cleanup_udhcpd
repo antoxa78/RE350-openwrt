@@ -1,0 +1,9 @@
+#!/bin/sh
+# The build auto-enables udhcpd as S19. Remove that boot start so
+# dhcp-autodetect can probe first, and make sure the one-shot autodetect
+# is scheduled even when an old overlay whiteout hid S99.
+
+rm -f /etc/rc.d/S19udhcpd
+[ -e /etc/rc.d/S99dhcp-autodetect ] || \
+	ln -sf ../init.d/dhcp-autodetect /etc/rc.d/S99dhcp-autodetect
+exit 0

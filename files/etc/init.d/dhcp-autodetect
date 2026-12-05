@@ -1,0 +1,8 @@
+#!/bin/sh /etc/rc.common
+# One-shot DHCP autodetect. No procd, so it cannot respawn in a loop.
+
+START=99
+
+start() {
+	/usr/sbin/dhcp-autodetect
+}

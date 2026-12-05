@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RE350 minimal LuCI preview</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0;
+    background: #111;
+    color: #ddd;
+    font: 15px/1.5 system-ui, sans-serif;
+  }
+  header {
+    padding: 24px 28px 8px;
+    border-bottom: 1px solid #2a2a2a;
+  }
+  h1 { margin: 0 0 6px; font-size: 22px; color: #fff; }
+  .sub { color: #999; max-width: 900px; }
+  .note {
+    margin: 16px 28px 0;
+    padding: 12px 14px;
+    background: #1b1b1b;
+    border-left: 3px solid #4da3ff;
+    color: #bbb;
+    max-width: 900px;
+  }
+  main { padding: 24px 28px 48px; }
+  figure { margin: 0 0 36px; max-width: 1000px; }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid #333;
+    border-radius: 6px;
+    background: #000;
+  }
+  figcaption {
+    margin-top: 8px;
+    color: #aaa;
+  }
+  figcaption strong { color: #fff; }
+  code { color: #ffd479; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RE350 v1 &mdash; minimal LuCI preview</h1>
+  <div class="sub">
+    Same LuCI package set and Bootstrap theme as the OpenWrt 25.12.6 image built for the
+    TP-Link RE350 v1. This preview runs on x86 QEMU with virtual radios, because the
+    RE350 image itself is MIPS and cannot be booted here. Menus and configuration pages
+    are the same; the RE350 build uses the real MT7603/MT7612 radios.
+  </div>
+</header>
+
+<div class="note">
+  <strong>What is missing:</strong> the Status module is not installed, so there is no
+  Overview/Firewall/Log dashboard. All configuration is still present under
+  <code>Network</code> and <code>System</code>. The build uses <code>wpad-mini</code>,
+  so choose <strong>WPA2-PSK</strong> &mdash; WPA3/SAE is shown by the UI but is not
+  supported by this driver package.
+</div>
+
+<main>
+  <figure>
+    <img src="01-system.jpeg" alt="Minimal LuCI System page">
+    <figcaption>
+      <strong>1. System page.</strong> Only two top-level menus exist: System and Network.
+      No Status menu. This is where you set the router password, reboot, or flash a new image.
+    </figcaption>
+  </figure>
+
+  <figure>
+    <img src="02-wireless-overview.jpeg" alt="Minimal LuCI Wireless overview">
+    <figcaption>
+      <strong>2. Network &rarr; Wireless.</strong> Both radios are listed with their SSID,
+      mode and encryption. <em>Scan</em> joins an upstream Wi-Fi network; <em>Add</em>
+      creates another AP or client interface; <em>Edit</em> changes the SSID/password.
+      The Associated Stations table at the bottom is still available without the Status module.
+    </figcaption>
+  </figure>
+
+  <figure>
+    <img src="03-device-channel.jpeg" alt="Wireless device configuration with channel and band">
+    <figcaption>
+      <strong>3. Radio &rarr; Edit &rarr; Device Configuration.</strong> This is where you choose
+      the band (2.4/5 GHz), channel/operating frequency, channel width, country and transmit power.
+      For the repeater uplink radio, the channel follows the upstream AP; use the other radio
+      for the local AP if you want an independent channel.
+    </figcaption>
+  </figure>
+
+  <figure>
+    <img src="04-interface-security.jpeg" alt="Wireless interface security settings">
+    <figcaption>
+      <strong>4. Interface &rarr; General Setup / Wireless Security.</strong> The General Setup tab
+      contains the ESSID and network; Wireless Security contains the encryption and key.
+      The screenshot shows an empty encryption field because the demo config used an
+      unsupported WPA3/SAE value &mdash; on the RE350 image select <strong>WPA2-PSK</strong>
+      and enter your key.
+    </figcaption>
+  </figure>
+</main>
+</body>
+</html>
