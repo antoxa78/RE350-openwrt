@@ -1,17 +1,18 @@
 # TP-Link RE350 v1.0 — OpenWrt 25.12.6 minimal LuCI
 
-Status: **custom source build v15 is the current image and is verified on
-hardware. v15 enables the BusyBox NTP client by default (client only); the
-clock syncs at boot and after a reboot. The v12 beacon-timer fix, stable AP
-netdev names, and manual-only mt7603 recovery are retained. The running device
-also has the OOM-management overlay fix; a v16 image with that fix baked in is
-pending. v14 remains the previous build; v11 is the fallback.**
+Status: **custom source build v16 is the current image and is verified on
+hardware. v16 bakes in the management OOM protection, reduced uhttpd limits,
+2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, 5 s OOM polling,
+and removes luci-mod-status/libmnl/libnftnl plus the BusyBox NTP-server/NC
+applets. NTP syncs at boot and after reboot; the v12 beacon-timer fix, stable
+AP netdev names, and manual-only mt7603 recovery remain. v15 is the previous
+build; v11 is the fallback.**
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
-the only image in `images/` right now. The current verified v15 image is the
-custom source build in `images-custom/`, which includes `luci-mod-status` for
-System/Kernel Log access. Both are size-optimized OpenWrt images for the
+the only image in `images/` right now. The current v16 source build in
+`images-custom/` omits `luci-mod-status` to save memory; use SSH `logread` for
+system/kernel logs. Both are size-optimized OpenWrt images for the
 TP-Link RE350 v1.0 (`tplink_re350-v1`, MT7621A, 8 MB flash, 64 MB RAM), intended as
 a **bridged AP** or **same-subnet Wi-Fi repeater**.
 
@@ -43,11 +44,10 @@ The source-built image adds:
 - BusyBox `udhcpd` DHCP server with one-shot upstream autodetect
 - No `dnsmasq`/`odhcpd`; DNS is forwarded to the main router `192.168.1.1`
 - `/usr/sbin/dhcp-autodetect` (automatic DHCP server on/off based on upstream)
-- `luci-mod-status` (System Log / kernel log pages)
-- Minimal LuCI + Bootstrap theme
+- Minimal LuCI + Bootstrap theme; use SSH `logread` for system/kernel logs
 - Baked AP/LAN config: `192.168.1.250`, `OpenWRT_2.4GHz` / `OpenWRT_5.0GHz`,
-  WPA2, country IL, 5 GHz channel 36; AP interfaces pinned to
-  `phy0-ap0` / `phy1-ap0`
+  WPA2, country IL, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40; AP
+  interfaces pinned to `phy0-ap0` / `phy1-ap0`
 - `/usr/sbin/mt7603-recover` manual 2.4 GHz module-reload fallback
 - No firewall/NAT, PPP, odhcpd, or package manager
 - `hostapd-mini` (AP-only) instead of `wpad-mini`; `dropbear` included for diagnostics
@@ -55,23 +55,23 @@ The source-built image adds:
   web UI, LuCI CGI, SSH and NTP processes
 - Kernel IPv6 and netfilter disabled; `-Os`; unused drivers disabled
 
-Images (OpenWrt 25.12.6, custom build v15):
+Images (OpenWrt 25.12.6, custom build v16):
 
 ```text
-images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
-images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
-images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
-images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1.manifest
+images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1.manifest
 images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: rootfs 2,902,894 B, factory 5,481,500 B, sysupgrade 5,440,062 B,
-initramfs 5,290,549 B. The 6,160,384-byte OEM slot leaves ~663–703 KB free.
+Sizes: rootfs 2,817,984 B, factory 5,350,428 B, sysupgrade 5,374,526 B,
+initramfs 5,215,508 B. The 6,160,384-byte OEM slot leaves ~767–791 KB free.
 
 Flash from OpenWrt LuCI with **Keep settings unchecked**:
 
-`images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
+`images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
 
 **Important update notes**
 
@@ -147,7 +147,7 @@ scripts/publish-images.sh v15
   ignored by git. Do not publish the `.bin` files.
 - The root password is set on the device after flashing; it is not baked into
   the image. `scripts/flash-v4-ubus.py` accepts `RE350_IMAGE` (defaults to the
-  v15 sysupgrade image) and requires `RE350_PASSWORD` in the environment.
+  v16 sysupgrade image) and requires `RE350_PASSWORD` in the environment.
 
 ## What is included
 
@@ -155,7 +155,6 @@ The list below describes the custom source image in `images-custom/` unless
 noted. The normal `images/` ImageBuilder image has a different package set.
 
 - `luci-base`, `luci-mod-network`, `luci-mod-system`, Bootstrap theme, `uhttpd`
-- `luci-mod-status` in the custom source image (System/Kernel Log pages)
 - `hostapd-mini` — AP only, **WPA/WPA2-PSK only**
 - `relayd` + `luci-proto-relay` in the normal `images/` ImageBuilder image (not
   the custom source image) for same-subnet repeater mode
@@ -168,9 +167,9 @@ noted. The normal `images/` ImageBuilder image has a different package set.
 
 The exclusions below describe the custom source image unless noted.
 
-- **No `luci-mod-status` in the normal `images/` image** — no Overview/Firewall/
-  Log dashboard. The custom source image includes it for System/Kernel Log
-  access. The Wireless page still shows radios, SSIDs and Associated Stations.
+- **No `luci-mod-status`** — no Overview/Firewall/Log dashboard in either
+  image; use SSH `logread` for system/kernel logs. The Wireless page still
+  shows radios, SSIDs and Associated Stations.
 - **No `dnsmasq`/`odhcpd`** — DHCP is provided by BusyBox `udhcpd`, which the
   autodetect script starts only when no upstream DHCP server responds.
 - **No firewall/NAT** — this is a bridged AP/repeater image, not a router.
@@ -204,10 +203,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`aa1561ed59ca8cb0376f9687624b79da2c96d8e53cb4c9e49830aa5f927d9f18`
+`a471108a4a1a5b97f84e3421d35c0341ad7d4b9f854ed4885acc3adfbb548224`
 
 Sysupgrade SHA256:
-`9edcb53c9155593c1b90b8208a6f5396e079d654b0bc3508ff64469ab8d35953`
+`f3474d8caac9b87f6cad5163ffb042935c4e814cc3c9f44f97ec89ac94e1a1f7`
 
 ---
 
@@ -438,9 +437,8 @@ These are measured/estimated from this image:
   compressed.
 - Pruning unsupported Wi-Fi UI options (WPA3/SAE, EAP/RADIUS, 802.11r/k/v,
   802.11w, mesh, WPS, 6 GHz/EHT): **~5 KB** compressed.
-- Full `luci-mod-status`: **~40 KB** compressed. The normal `images/` image does
-  not include it; the custom source image in `images-custom/` includes it and
-  still leaves ~703 KB free in the OEM slot.
+- Full `luci-mod-status`: **~40 KB** compressed. Both images omit it; use SSH
+  `logread` for logs.
 - WPA3 via `wpad-basic-mbedtls`: **~315 KB** compressed — needs a custom kernel
   and package build, not just UI pruning.
 - Custom kernel/BusyBox trimming: potentially **hundreds of KB**, the best route

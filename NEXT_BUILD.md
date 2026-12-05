@@ -101,7 +101,7 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v15** (`v14` and `v11` kept as previous/fallback).
+- Current image set: **custom v16** (`v15`, `v14` and `v11` kept as previous/fallback).
 
 ## Included in v3 / v4
 
@@ -115,13 +115,12 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   and avoid disturbing the 5 GHz radio.
 - v5: keep `kmod-mt7603` and the radio0 config, switch to `hostapd-mini`
   (no `wpa_supplicant`), add `dropbear` for diagnostics, and reduce memory.
-- v16 (pending): bake the management OOM protection into `oom-protect` and
-  the reduced uhttpd limits (`max_connections 10`, `max_script_requests 1`,
-  30 s/15 s timeouts). v15 devices need the overlay helper update; a Wi-Fi
-  reload can otherwise OOM-kill `uhttpd`/`ucode` and make LuCI unreachable.
-  Candidate package trims: `luci-mod-status`, `libmnl0`, `libnftnl11`,
-  `luci-lib-uqr`, `procd-seccomp`, `ubi-utils`, BusyBox
-  `FEATURE_NTPD_SERVER`/`NC`, and legacy crypto modules.
+- v16: bake the management OOM protection, reduced uhttpd limits, VHT40,
+  32 KB log buffer and 5 s OOM polling. Completed package trims:
+  `luci-mod-status`, `libmnl0`, `libnftnl11`, BusyBox
+  `FEATURE_NTPD_SERVER`/`NC`. Kept `luci-lib-uqr` (luci-mod-network
+  dependency), `procd-seccomp`/`ubi-utils` (base-files dependencies), serial
+  recovery, and the custom `wireless.js` (already smaller than stock).
 - v15: enable the BusyBox NTP client by default. `99-system-tuning` used to
   set `system.ntp.enabled=0`; the new `99-time-ntp` uci-defaults script runs
   after it and sets `enabled=1`, `enable_server=0`, `use_dhcp=1`. The NTP

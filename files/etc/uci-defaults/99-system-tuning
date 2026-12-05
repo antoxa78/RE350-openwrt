@@ -3,7 +3,7 @@
 
 [ -f /etc/config/system ] || exit 0
 
-uci set system.@system[0].log_size='64'
+uci set system.@system[0].log_size='32'
 uci set system.@system[0].zram_size_mb='16'
 uci set system.@system[0].zram_comp_algo='lzo'
 uci set system.ntp.enabled='0'

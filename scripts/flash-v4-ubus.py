@@ -30,7 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMAGE = os.environ.get("RE350_IMAGE") or os.path.join(
     ROOT,
     "images-custom",
-    "openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin",
+    "openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin",
 )
 UBUS = f"http://{HOST}/ubus/"
 UPLOAD = f"http://{HOST}/cgi-bin/cgi-upload"

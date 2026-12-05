@@ -49,8 +49,8 @@
 
 **Next build checks**
 
-- Include `luci-mod-status` so `System → System Log` and kernel messages are
-  available.
+- Use SSH `logread` for system/kernel logs; the custom v16 image omits
+  `luci-mod-status` to save memory.
 - After flashing, capture `logread`/`dmesg` around:
   - boot
   - `wifi reload`
