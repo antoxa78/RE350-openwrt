@@ -101,7 +101,7 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v16** (`v15`, `v14` and `v11` kept as previous/fallback).
+- Current image set: **custom v16** (`v11` kept as fallback).
 
 ## Included in v3 / v4
 

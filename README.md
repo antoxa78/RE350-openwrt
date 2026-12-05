@@ -5,8 +5,8 @@ hardware. v16 bakes in the management OOM protection, reduced uhttpd limits,
 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, 5 s OOM polling,
 and removes luci-mod-status/libmnl/libnftnl plus the BusyBox NTP-server/NC
 applets. NTP syncs at boot and after reboot; the v12 beacon-timer fix, stable
-AP netdev names, and manual-only mt7603 recovery remain. v15 is the previous
-build; v11 is the fallback.**
+AP netdev names, and manual-only mt7603 recovery remain. v11 is the
+fallback.**
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
