@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Serve the v4 factory image to the RE350 U-Boot TFTP recovery client.
+# Serve the v11 fallback factory image to the RE350 U-Boot TFTP recovery client.
+# On this unit the reset button is broken; TFTP recovery requires J1 or SPI
+# flash access.
 #
 # Run as root:
 #   sudo ./scripts/recover-tftp.sh
@@ -11,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="$ROOT/images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin"
+IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin}"
 IFACE="${IFACE:-enp2s0}"
 SERVER_IP="${SERVER_IP:-192.168.0.66}"
 TFTP_ROOT="${TFTP_ROOT:-/tmp/opencode/re350-tftp}"
@@ -53,6 +55,7 @@ echo
 echo "1. Connect the PC Ethernet cable to the RE350 LAN port."
 echo "2. Power off the RE350."
 echo "3. Hold Reset, power on, keep holding until the transfer starts."
+echo "   Note: this unit's reset button is broken; use J1/SPI recovery access."
 echo "4. Watch this log; the requested filename appears here."
 echo
 

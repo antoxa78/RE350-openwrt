@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Wait for the RE350, upload v4 over Ethernet, and run sysupgrade via ubus.
+"""Wait for the RE350, upload a sysupgrade image, and run sysupgrade via ubus.
 
 The web UI/rpcd can be hung by the mt7603 issue. This bypasses LuCI: it logs
 in through ubus, uploads the sysupgrade image with cgi-io, then runs
 `sysupgrade -n --force /tmp/firmware.bin` through the file RPC.
 
+The image defaults to the current v15 sysupgrade build. Override it with
+`RE350_IMAGE=/path/to/image.bin`.
+
 Run from the repository root:
     python3 scripts/flash-v4-ubus.py
 
 Power-cycle the RE350 when prompted. The script retries until the device
-answers, then flashes v4 and waits for it to come back.
+answers, flashes the image, and waits for it to come back.
 """
 
 import json
@@ -24,10 +27,10 @@ PASSWORD = os.environ.get("RE350_PASSWORD")
 if not PASSWORD:
     raise SystemExit("Set RE350_PASSWORD to the extender root password")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IMAGE = os.path.join(
+IMAGE = os.environ.get("RE350_IMAGE") or os.path.join(
     ROOT,
     "images-custom",
-    "openwrt-25.12.6-custom-v4-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin",
+    "openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin",
 )
 UBUS = f"http://{HOST}/ubus/"
 UPLOAD = f"http://{HOST}/cgi-bin/cgi-upload"

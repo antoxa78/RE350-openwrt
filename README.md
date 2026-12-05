@@ -8,11 +8,16 @@ previous build; v11 is the fallback.**
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
-the only image in `images/` right now. It is a size-optimized OpenWrt image for the
+the only image in `images/` right now. The current verified v15 image is the
+custom source build in `images-custom/`, which includes `luci-mod-status` for
+System/Kernel Log access. Both are size-optimized OpenWrt images for the
 TP-Link RE350 v1.0 (`tplink_re350-v1`, MT7621A, 8 MB flash, 64 MB RAM), intended as
 a **bridged AP** or **same-subnet Wi-Fi repeater**.
 
-## Image summary
+## Normal ImageBuilder image summary (`images/`)
+
+The table below describes the normal ImageBuilder image in `images/`, not the
+custom source build. The custom v15 sizes are in the next section.
 
 | Item | Value |
 |---|---|
@@ -128,7 +133,7 @@ Image filenames include the OpenWrt version and a custom build number. Publish
 a later build with:
 
 ```sh
-scripts/publish-images.sh v14
+scripts/publish-images.sh v15
 ```
 
 ## Credentials and publishing
@@ -139,12 +144,16 @@ scripts/publish-images.sh v14
 - Prebuilt images in `images-custom/` contain the baked passphrase and are
   ignored by git. Do not publish the `.bin` files.
 - The root password is set on the device after flashing; it is not baked into
-  the image. `scripts/flash-v4-ubus.py` requires `RE350_PASSWORD` in the
-  environment.
+  the image. `scripts/flash-v4-ubus.py` accepts `RE350_IMAGE` (defaults to the
+  v15 sysupgrade image) and requires `RE350_PASSWORD` in the environment.
 
 ## What is included
 
+The list below describes the custom source image in `images-custom/` unless
+noted. The normal `images/` ImageBuilder image has a different package set.
+
 - `luci-base`, `luci-mod-network`, `luci-mod-system`, Bootstrap theme, `uhttpd`
+- `luci-mod-status` in the custom source image (System/Kernel Log pages)
 - `hostapd-mini` — AP only, **WPA/WPA2-PSK only**
 - `relayd` + `luci-proto-relay` — same-subnet repeater via relay bridge
 - `mt76` drivers for the RE350 radios
@@ -153,12 +162,16 @@ scripts/publish-images.sh v14
 
 ## What is NOT included
 
-- **No `luci-mod-status`** — no Overview/Firewall/Log dashboard. The Wireless
-  page still shows radios, SSIDs and Associated Stations.
+The exclusions below describe the custom source image unless noted.
+
+- **No `luci-mod-status` in the normal `images/` image** — no Overview/Firewall/
+  Log dashboard. The custom source image includes it for System/Kernel Log
+  access. The Wireless page still shows radios, SSIDs and Associated Stations.
 - **No `dnsmasq`/`odhcpd`** — DHCP is provided by BusyBox `udhcpd`, which the
   autodetect script starts only when no upstream DHCP server responds.
 - **No firewall/NAT** — this is a bridged AP/repeater image, not a router.
-- **SSH is included in v6** (`dropbear`) for diagnostics; disable it later if not wanted.
+- **SSH** is included in the custom source image (`dropbear`) for diagnostics;
+  the normal `images/` image removes it. Disable it later if not wanted.
 - **No package manager** (`apk`) — cannot install packages at runtime.
 - **No WPA3/SAE, 802.11r/k/v, 802.11w, mesh or WPS** — `wpad-mini` is WPA2-PSK only.
 - **No IPv6 DHCP/RA services** — IPv4 in practice.
@@ -179,10 +192,10 @@ scripts/
   build-minimal-image.sh
 ```
 
-Verify the images before flashing:
+Verify the custom v15 images before flashing:
 
 ```sh
-cd images
+cd images-custom
 sha256sum -c sha256sums
 ```
 
@@ -402,7 +415,7 @@ To reproduce a custom build:
    cd build/openwrt-src
    make -j"$(nproc)"
    cd ../..
-   scripts/publish-images.sh v14
+   scripts/publish-images.sh v15
    ```
 
 The LED board patch only affects freshly generated configs. Existing overlays
@@ -421,8 +434,9 @@ These are measured/estimated from this image:
   compressed.
 - Pruning unsupported Wi-Fi UI options (WPA3/SAE, EAP/RADIUS, 802.11r/k/v,
   802.11w, mesh, WPS, 6 GHz/EHT): **~5 KB** compressed.
-- Full `luci-mod-status`: **~40 KB** compressed — does not fit without removing
-  other pages or shrinking the kernel.
+- Full `luci-mod-status`: **~40 KB** compressed. The normal `images/` image does
+  not include it; the custom source image in `images-custom/` includes it and
+  still leaves ~703 KB free in the OEM slot.
 - WPA3 via `wpad-basic-mbedtls`: **~315 KB** compressed — needs a custom kernel
   and package build, not just UI pruning.
 - Custom kernel/BusyBox trimming: potentially **hundreds of KB**, the best route

@@ -265,3 +265,26 @@ RPC call to uci/get failed with ubus code 4: Resource not found
   ```
 
   Expected: `phy0-ap0` in both.
+
+## 9. Harmless boot-time `iw`/PCIe messages
+
+**Symptom**
+
+- `logread` shows:
+  `netifd: radio0 (...): command failed: Not supported (-122)`
+- `dmesg` shows:
+  `pci 0000:00:00.0: BAR 0 [mem size 0x80000000]: failed to assign`
+  and the same for `0000:00:01.0`.
+
+**Cause**
+
+- The stock `wifi-scripts` setup probes optional phy settings with
+  `iw phy <phy> set antenna/distance/txpower`. mt7603 does not implement one
+  of those settings, so it returns `EOPNOTSUPP` (-122). hostapd still applies
+  country `IL` and both APs come up on channel 1 / 36.
+- The BAR messages come from the MT7621 PCIe bridge's large fixed BARs; the
+  Wi-Fi devices still enumerate and work.
+
+**Action**
+
+- None. v15 boots with both APs, 0 kernel warnings, and a stable 2.4 GHz link.
