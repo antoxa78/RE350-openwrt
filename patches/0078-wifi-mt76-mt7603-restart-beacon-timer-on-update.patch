@@ -1,0 +1,28 @@
+--- a/mt7603/main.c
++++ b/mt7603/main.c
+@@ -316,6 +316,25 @@
+ 		tasklet_enable(&dev->mt76.pre_tbtt_tasklet);
+ 	}
+ 
++	/*
++	 * hostapd/mac80211 can update the beacon without sending
++	 * BSS_CHANGED_BEACON_ENABLED. Make sure the hardware timer is running
++	 * in that case as well. This is a workaround for the mt7603 beacon
++	 * stopping after a BSS reconfiguration.
++	 */
++	if ((changed & BSS_CHANGED_BEACON) &&
++	    !(changed & (BSS_CHANGED_BEACON_ENABLED | BSS_CHANGED_BEACON_INT)) &&
++	    info->enable_beacon) {
++		int beacon_int = info->beacon_int ? info->beacon_int :
++						  dev->mt76.beacon_int;
++
++		if (beacon_int) {
++			tasklet_disable(&dev->mt76.pre_tbtt_tasklet);
++			mt7603_beacon_set_timer(dev, mvif->idx, beacon_int);
++			tasklet_enable(&dev->mt76.pre_tbtt_tasklet);
++		}
++	}
++
+ 	mutex_unlock(&dev->mt76.mutex);
+ }
+ 

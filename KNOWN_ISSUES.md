@@ -31,10 +31,19 @@
 
 **Workaround**
 
-- v11 automatically reloads `mt7603e` after Wi-Fi reconfiguration; allow
-  roughly 10–20 seconds for both APs to return. Clients briefly reconnect.
-- If the 2.4 GHz AP is still missing, run `/usr/sbin/mt7603-recover` or
-  power-cycle the RE350.
+- v12 restarts the mt7603 beacon timer whenever mac80211 updates a beacon
+  without `BSS_CHANGED_BEACON_ENABLED`. This is the reconfiguration path that
+  left the hardware timer stopped.
+- v14 relies on that timer fix for normal `wifi reload`, channel changes and
+  per-radio restarts. The automatic `mt7603e` module-reload recovery from
+  v11/v12 was removed: the mt76 unload path logs tasklet/NAPI warnings and was
+  followed by a spontaneous reboot during testing.
+- v13+ pins the AP interface names to `phy0-ap0`/`phy1-ap0`. cfg80211 never
+  reuses a wiphy index, so a manual recovery reload would otherwise rename the
+  2.4 GHz AP to `phy2-ap0`, `phy3-ap0`, ... and break the LED trigger.
+- If the 2.4 GHz AP is still missing, run `/usr/sbin/mt7603-recover` manually
+  (it reloads `mt7603e` once) or power-cycle the RE350. A manual reload can
+  still log the one-time `tasklet SCHED state not set` warning.
 - Keep 5 GHz on **channel 36** for now; avoid channel 149 until a true driver
   fix is available.
 
@@ -48,8 +57,8 @@
   - 5 GHz channel changes
   - radio0 `Device is not active`
 - Test whether the issue reproduces with 5 GHz on 36 after a soft reboot.
-- v11 implements the module-reload workaround (`rmmod mt7603e; modprobe
-  mt7603e` + Wi-Fi restart) automatically after reconfiguration.
+- v14 makes the module-reload workaround (`rmmod mt7603e; modprobe mt7603e` +
+  Wi-Fi restart) manual-only via `/usr/sbin/mt7603-recover`.
 - A true driver fix is still desirable; the remaining issue is in the
   mt7603 hostapd/BSS reconfiguration path.
 
@@ -80,12 +89,12 @@
   `window.location.host`.
 - `patches/0003-luci-password-notice.patch` hides the stale banner on the
   password page and reloads after a successful change.
-- Worked around in **custom v11**. v8 fixed the preinit abort that left
-  `/overlay` unmounted. v11 adds a delayed, detached `mt7603e` module-reload
-  recovery after wireless reconfiguration. Both APs return automatically after
-  a LuCI Save & Apply, `/sbin/wifi reload`, or a per-radio restart; the device
-  stays up. A manual `wifi reload` RPC may time out, but the recovery still
-  completes.
+- Worked around in **custom v11+**. v8 fixed the preinit abort that left
+  `/overlay` unmounted. v12 adds the beacon-timer restart, and v14 removes the
+  automatic `mt7603e` module reload so a LuCI Save & Apply or `/sbin/wifi
+  reload` reconfigures the radios without unloading the driver. Both APs
+  normally return within a few seconds. If the 2.4 GHz AP stays down, run
+  `/usr/sbin/mt7603-recover` manually.
 
 ## 3. Web UI becomes very slow with 2.4 GHz enabled
 
@@ -179,8 +188,9 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 **Workaround**
 
 - v5+ keeps `radio0` enabled; v8 fixes the overlay/preinit failure that made
-  both radios fail. v11 recovers the 2.4 GHz radio automatically after Wi-Fi
-  reconfiguration. Use 5 GHz only if the mt7603 radio is still unstable.
+  both radios fail. v12 adds the direct beacon-timer restart, and v14 removes
+  the automatic module reload that could destabilize the device. Use 5 GHz
+  only if the mt7603 radio is still unstable.
 - v6 removes dnsmasq/ntpd/dhcp-autodetect, adds 16 MB zram swap and protects
   netifd/hostapd with `oom_score_adj=-1000`.
 - If 5 GHz still drops, capture `System → System Log` over Ethernet and test
@@ -211,5 +221,47 @@ RPC call to uci/get failed with ubus code 4: Resource not found
   - `overlayfs:/overlay /` is the root.
   - Both `OpenWRT_2.4GHz` and `OpenWRT_5.0GHz` beacon after a cold boot.
   - A warm reboot after a cold boot also restores both APs.
-  - v11 automatically reloads `mt7603e` and restarts Wi-Fi after a wireless
-    reconfiguration, so both APs return without a power cycle.
+  - v12 restarts the mt7603 beacon timer on beacon updates, and v13 pins the
+    AP netdev names so a manual recovery does not break the LED trigger. v14
+    removes the automatic `mt7603e` module reload; both APs normally return
+    from a reconfiguration without a power cycle.
+
+## 8. LED Configuration changes appear not to save
+
+**Symptom**
+
+- A Wi-Fi LED does not light even though it is enabled in
+  **System → LED Configuration**.
+- Editing the 2.4 GHz LED and rebooting can appear to lose the change.
+
+**Causes**
+
+- The stock RE350 `01_leds` board defaults used `wlan0`/`wlan1`, but netifd
+  names the AP interfaces `phy0-ap0`/`phy1-ap0`. The netdev LED trigger
+  therefore never matched a device and the LED stayed dark.
+- cfg80211 wiphy indices are monotonic and are not reused. Every `mt7603e`
+  recovery reload creates a new `phyN`, so without an explicit `ifname` the
+  2.4 GHz AP becomes `phy2-ap0`, `phy3-ap0`, ... and the LED trigger no longer
+  matches even though the UCI value still says `phy0-ap0`.
+- LuCI's per-LED modal **Save** only stages the section in the form, and the
+  page-level **Save** only stages UCI changes. Only **Save & Apply** (or
+  `uci commit system`) writes `/etc/config/system`. A reboot discards
+  delta-only changes, and the page keeps showing `UNSAVED CHANGES`.
+
+**Fix**
+
+- v12 patches the RE350 board defaults to use `phy0-ap0`/`phy1-ap0`.
+- `files/etc/uci-defaults/99-fix-led-netdev` rewrites only the exact legacy
+  `wlan0`/`wlan1` values once on the next boot, so existing overlays are
+  migrated without touching custom LED sections.
+- v13 adds `option ifname 'phy0-ap0'` / `phy1-ap0` to the AP sections and a
+  one-shot `99-fix-ap-ifname` migration. The AP netdev names stay stable
+  across manual `mt7603e` recovery reloads, so the LED trigger keeps working.
+- Use **Save & Apply** after editing an LED. Verify with:
+
+  ```sh
+  uci get system.led_wifi2g.dev
+  cat /sys/class/leds/blue:wifi2G/device_name
+  ```
+
+  Expected: `phy0-ap0` in both.

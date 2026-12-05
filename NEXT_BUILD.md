@@ -45,6 +45,40 @@ config schedule 'main'
 - Space: script/config ~2 KB; LuCI app ~10–20 KB compressed. Verify against
   final rootfs size.
 
+## v14 verification checklist
+
+- Flash v14 and confirm both APs start.
+- Confirm the baked config has `ifname` set:
+  `uci get wireless.default_radio0.ifname` → `phy0-ap0` and
+  `wireless.default_radio1.ifname` → `phy1-ap0`.
+- On an existing overlay, confirm `99-fix-ap-ifname` adds missing values once.
+- `uci get system.led_wifi2g.dev` and
+  `/sys/class/leds/blue:wifi2G/device_name` must both be `phy0-ap0`.
+- Generate 2.4 GHz traffic and confirm `blue:wifi2G` follows link/tx/rx.
+- Edit an LED in LuCI, press **Save & Apply**, reboot, and confirm the change
+  persisted in `/etc/config/system`.
+- Run `wifi reload` and change the 2.4 GHz channel; confirm both APs return,
+  `iw dev` still reports `phy0-ap0`, the LED still uses `phy0-ap0`, and
+  `dmesg` shows no tasklet/NAPI warnings.
+- Confirm `/sbin/wifi` and `/etc/init.d/network` are the stock versions and do
+  not call `mt7603-recover`; the recovery tool is manual-only.
+- Soak 2.4 GHz for at least 30 minutes and check for a complete outage, not
+  just individual lost pings.
+
+## v15 verification checklist
+
+- Flash v15 with **Keep settings unchecked**.
+- `uci get system.ntp.enabled` → `1`; `uci get system.ntp.enable_server` → `0`.
+- `ps w | grep [n]tpd` shows the BusyBox NTP client running.
+- After the network is up, `date -u` matches the host clock.
+- Reboot once and confirm NTP starts again and the clock stays correct.
+- Confirm both APs, the 2.4 GHz LED trigger, and DHCP still work after the
+  clean flash.
+
+Verified on hardware (2026-12-05): clean flash of v15, NTP enabled and synced
+at boot, NTP still running after a reboot, both APs and the 2.4 GHz LED trigger
+intact, and 0 kernel warnings. The NTP server remains disabled.
+
 ## Other next-build checks
 
 - Test DHCP autodetect (`/usr/sbin/dhcp-autodetect`).
@@ -67,7 +101,7 @@ config schedule 'main'
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v11**.
+- Current image set: **custom v15** (`v14` and `v11` kept as previous/fallback).
 
 ## Included in v3 / v4
 
@@ -81,10 +115,30 @@ config schedule 'main'
   and avoid disturbing the 5 GHz radio.
 - v5: keep `kmod-mt7603` and the radio0 config, switch to `hostapd-mini`
   (no `wpa_supplicant`), add `dropbear` for diagnostics, and reduce memory.
+- v15: enable the BusyBox NTP client by default. `99-system-tuning` used to
+  set `system.ntp.enabled=0`; the new `99-time-ntp` uci-defaults script runs
+  after it and sets `enabled=1`, `enable_server=0`, `use_dhcp=1`. The NTP
+  client uses the configured OpenWrt pool servers and also picks up
+  DHCP-provided NTP servers when available. This restores the correct clock
+  after boot without adding a package (BusyBox `ntpd` is already built in).
+- v14: remove the automatic `mt7603e` module-reload recovery from
+  `/sbin/wifi` and `/etc/init.d/network`. The mt76 unload path logs
+  tasklet/NAPI warnings and was followed by a spontaneous reboot during
+  testing. The v12 beacon-timer fix and v13 ifname pinning remain;
+  `/usr/sbin/mt7603-recover` is now a manual fallback.
+- v13: pin the AP netdev names to `phy0-ap0`/`phy1-ap0` in the baked wireless
+  config and migrate existing overlays with `99-fix-ap-ifname`. cfg80211 never
+  reuses wiphy indices, so without this a manual recovery reload renames the AP
+  to `phy2-ap0` and the LED trigger stops matching.
+- v12: fix the Wi-Fi LED netdev defaults (`phy0-ap0`/`phy1-ap0`) and add a
+  one-shot migration for existing overlays; restart the mt7603 beacon timer
+  when mac80211 sends `BSS_CHANGED_BEACON` without a beacon-enabled change.
+  Automatic recovery was removed in v14.
 - v11: add a delayed, detached `mt7603e` module-reload recovery after
   wireless reconfiguration (LuCI Save & Apply, `/sbin/wifi reload`, per-radio
   restart). Verified both APs return without rebooting and the device stays
   up. The manual `wifi reload` RPC may time out but the recovery completes.
+  Removed in v14 because repeated module reloads destabilized the device.
 - v10: first recovery attempt (synchronous module reload inside the network
   reload) caused a reboot on `wifi reload`; superseded by v11.
 - v9: replace the local mt7603 patch with upstream `4cc2907f` (immediate
@@ -95,7 +149,8 @@ config schedule 'main'
   never ran. The result was a read-only squashfs with no `/overlay`, and both
   radios failed with `retry_setup_failed`. v8 makes the script a no-op;
   verified `/overlay` mounts and both APs beacon after a cold boot and a warm
-  reboot. The reload-path beacon stall is handled by the v11 recovery.
+  reboot. The reload-path beacon stall is handled by the v12 beacon-timer
+  restart; v14 makes the module reload manual-only.
 - v7: added the first mt7603 watchdog fix; v9 replaced it with the upstream
   `4cc2907f` version.
 - v6.1: attempted S19/S99 udhcpd cleanup; superseded by v8 because its

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Keep the AP netdev names stable across mt7603e module reloads.
+#
+# cfg80211 never reuses a wiphy index.  When mt7603e is reloaded, the radio
+# comes back as phy2/phy3/..., and netifd would name the AP phy2-ap0.  That
+# breaks the LED netdev trigger and any other reference to phy0-ap0.  Pin the
+# AP interface names explicitly.  Only fill in a missing value.
+
+[ -f /etc/config/wireless ] || exit 0
+
+pin_ifname() {
+	local section="$1"
+	local ifname="$2"
+
+	[ "$(uci -q get "wireless.$section")" = "wifi-iface" ] || return 0
+	[ "$(uci -q get "wireless.$section.mode")" = "ap" ] || return 0
+	[ -n "$(uci -q get "wireless.$section.ifname")" ] && return 0
+
+	uci set "wireless.$section.ifname=$ifname"
+	fixed=1
+}
+
+fixed=0
+pin_ifname default_radio0 phy0-ap0
+pin_ifname default_radio1 phy1-ap0
+[ "$fixed" -eq 0 ] || uci commit wireless
+
+exit 0

@@ -1,6 +1,10 @@
 # TP-Link RE350 v1.0 — OpenWrt 25.12.6 minimal LuCI
 
-Status: **minimal LuCI build (no Status module) is built and verified, not yet flashed.**
+Status: **custom source build v15 is the current image and is verified on
+hardware. v15 enables the BusyBox NTP client by default (client only); the
+clock syncs at boot and after a reboot. The v12 beacon-timer fix, stable AP
+netdev names, and manual-only mt7603 recovery are retained. v14 remains the
+previous build; v11 is the fallback.**
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
@@ -36,29 +40,31 @@ The source-built image adds:
 - `luci-mod-status` (System Log / kernel log pages)
 - Minimal LuCI + Bootstrap theme
 - Baked AP/LAN config: `192.168.1.250`, `OpenWRT_2.4GHz` / `OpenWRT_5.0GHz`,
-  WPA2, country IL, 5 GHz channel 36
+  WPA2, country IL, 5 GHz channel 36; AP interfaces pinned to
+  `phy0-ap0` / `phy1-ap0`
+- `/usr/sbin/mt7603-recover` manual 2.4 GHz module-reload fallback
 - No firewall/NAT, PPP, odhcpd, or package manager
 - `hostapd-mini` (AP-only) instead of `wpad-mini`; `dropbear` included for diagnostics
 - 16 MB zram swap and early OOM protection for `netifd`/`hostapd`
 - Kernel IPv6 and netfilter disabled; `-Os`; unused drivers disabled
 
-Images (OpenWrt 25.12.6, custom build v11):
+Images (OpenWrt 25.12.6, custom build v15):
 
 ```text
-images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
-images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
-images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
-images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1.manifest
+images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1.manifest
 images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: factory 5,481,500 B, sysupgrade 5,440,062 B, initramfs 5,289,670 B.
-The 6,160,384-byte OEM slot leaves ~524–547 KB free.
+Sizes: rootfs 2,902,894 B, factory 5,481,500 B, sysupgrade 5,440,062 B,
+initramfs 5,290,549 B. The 6,160,384-byte OEM slot leaves ~663–703 KB free.
 
 Flash from OpenWrt LuCI with **Keep settings unchecked**:
 
-`images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
+`images-custom/openwrt-25.12.6-custom-v15-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
 
 **Important update notes**
 
@@ -69,11 +75,32 @@ Flash from OpenWrt LuCI with **Keep settings unchecked**:
   sourced preinit script, which skipped `mount_root` and `/tmp/sysinfo`. v8
   makes it a no-op. After flashing v8 or later, `/overlay` should be a mounted JFFS2
   filesystem and both APs should start.
-- v11 automatically recovers the 2.4 GHz radio after a wireless
-  reconfiguration. A LuCI Save & Apply, `/sbin/wifi reload`, or a per-radio
-  restart schedules a delayed `mt7603e` module reload and Wi-Fi restart
-  (~10 s later). Both APs return automatically; clients briefly reconnect.
-  A manual `wifi reload` RPC may time out but the recovery still completes.
+- v12 fixes the stale Wi-Fi LED device names. The stock RE350 defaults used
+  `wlan0`/`wlan1`, but netifd creates `phy0-ap0`/`phy1-ap0`, so the 2.4 GHz LED
+  never matched a device. v12 patches the board defaults and installs a
+  one-shot `99-fix-led-netdev` migration that rewrites only the exact legacy
+  values, leaving custom LED settings alone.
+- **LED changes:** LuCI's per-row **Save** and the page-level **Save** only
+  stage UCI changes. Use **Save & Apply** (or `uci commit system`) before
+  rebooting or leaving the page. The page shows `UNSAVED CHANGES` while changes
+  are still only pending.
+- v13+ pins the AP interfaces to `phy0-ap0` / `phy1-ap0` in
+  `/etc/config/wireless`. cfg80211 never reuses a wiphy index, so a reloaded
+  `mt7603e` comes back as `phy2`, `phy3`, ... and the AP would otherwise be
+  renamed `phy2-ap0`, breaking the LED netdev trigger. A one-shot
+  `99-fix-ap-ifname` migration adds the missing `ifname` options on existing
+  overlays; custom values are left alone.
+- v12 also restarts the mt7603 beacon timer when mac80211 updates a beacon
+  without sending `BSS_CHANGED_BEACON_ENABLED`. This targets the 2.4 GHz
+  beacon-stall path directly.
+- v11/v12 automatically reloaded `mt7603e` after every wireless
+  reconfiguration. The mt76 unload path logs kernel tasklet/NAPI warnings and
+  was followed by a spontaneous reboot during testing, so **v14 removes the
+  automatic recovery**. The v12 timer fix handles reloads and channel changes
+  directly. `/usr/sbin/mt7603-recover` remains available as a manual fallback
+  if the 2.4 GHz AP ever stays down; it reloads the module once. Use it only
+  when the AP is already down: the unload path is the same one that produced
+  the warnings.
 - The running config may report `compat_version 1.0` (swconfig) while this
   image is `1.1` (DSA). If LuCI reports an image version mismatch, also check
   **Force** (the image is correct for this device; settings are wiped anyway).
@@ -89,15 +116,19 @@ Flash from OpenWrt LuCI with **Keep settings unchecked**:
 - v4 fixes the **Settings → DNS** `RPCError` by shipping a minimal
   `/etc/config/firewall` (the DNS page calls `uci.load('firewall')`).
 - v5+ keeps both `radio0` and `radio1` enabled. v8 fixes the preinit abort
-  that left `/overlay` unmounted and made both radios fail. v11 adds automatic
-  recovery after Wi-Fi reconfiguration: both APs should return on their own
-  within roughly 10–20 seconds after a LuCI Save & Apply or a radio restart.
+  that left `/overlay` unmounted and made both radios fail. v12 adds the
+  mt7603 beacon-timer fix and corrects the Wi-Fi LED device names; v13+ pins
+  the AP netdev names so the LED trigger stays valid. v14 removes the
+  automatic `mt7603e` reload, so a LuCI Save & Apply or `wifi reload` now
+  reconfigures the radios without a module unload. Both APs normally return
+  within a few seconds; if 2.4 GHz does not, run `/usr/sbin/mt7603-recover`
+  manually.
 
 Image filenames include the OpenWrt version and a custom build number. Publish
 a later build with:
 
 ```sh
-scripts/publish-images.sh v12
+scripts/publish-images.sh v14
 ```
 
 ## Credentials and publishing
@@ -117,6 +148,7 @@ scripts/publish-images.sh v12
 - `hostapd-mini` — AP only, **WPA/WPA2-PSK only**
 - `relayd` + `luci-proto-relay` — same-subnet repeater via relay bridge
 - `mt76` drivers for the RE350 radios
+- BusyBox `ntpd` NTP client enabled by default (client only; NTP server disabled)
 - `iw`, `iwinfo`, `relayd`, basic diagnostics
 
 ## What is NOT included
@@ -155,10 +187,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`a7234e358241ea234e5c460a4b589f1fbc0f83d50a4913e4920710c27a125cec`
+`aa1561ed59ca8cb0376f9687624b79da2c96d8e53cb4c9e49830aa5f927d9f18`
 
 Sysupgrade SHA256:
-`cb2da2f2f4e5dfb047d25712a41ac0267109f40f22bd9478625f488812358c1f`
+`9edcb53c9155593c1b90b8208a6f5396e079d654b0bc3508ff64469ab8d35953`
 
 ---
 
@@ -345,6 +377,39 @@ luci-theme-bootstrap uhttpd uhttpd-mod-ubus luci-proto-relay
 The script removes `ppp`, `dnsmasq`, `odhcp*`, `firewall4`, `nftables`,
 `dropbear`, `apk`, `ca-bundle`, mbedTLS/libustream, and `wpad-basic-mbedtls`.
 See the script for the complete `-package` list.
+
+## Rebuilding the custom source image
+
+The `images-custom/` images are built from the OpenWrt 25.12.6 source tree,
+not from the Image Builder. The checkout is kept in `build/openwrt-src/`,
+which is git-ignored because it contains the baked Wi-Fi PSK and all build
+artifacts.
+
+To reproduce a custom build:
+
+1. Check out OpenWrt 25.12.6 and select `ramips/mt7621` /
+   `DEVICE_tplink_re350-v1` with the package set described above.
+2. Copy the repository's `files/` directory into the source root.
+3. Apply the custom patches:
+   - `patches/0002-*.patch`, `0003-*.patch`, `0004-*.patch` to the LuCI feed
+   - `patches/0005-*.patch` to
+     `target/linux/ramips/mt7621/base-files/etc/board.d/01_leds`
+   - `patches/0077-*.patch` and `patches/0078-*.patch` to
+     `package/kernel/mt76/patches/`
+4. Build and republish:
+
+   ```sh
+   cd build/openwrt-src
+   make -j"$(nproc)"
+   cd ../..
+   scripts/publish-images.sh v14
+   ```
+
+The LED board patch only affects freshly generated configs. Existing overlays
+keep their old `wlan0`/`wlan1` values; the `99-fix-led-netdev` uci-defaults
+script migrates those once on the next boot. v13+ also installs
+`99-fix-ap-ifname`, which fills in missing `ifname` options so the AP netdev
+names stay `phy0-ap0` / `phy1-ap0` if the manual recovery reloads `mt7603e`.
 
 ---
 

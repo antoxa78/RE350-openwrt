@@ -1,0 +1,36 @@
+#!/bin/sh
+# Manual recovery for the mt7603 2.4 GHz radio. The mt7603 firmware can stop
+# beaconing; a module reload restores it. v14 no longer calls this
+# automatically: the v12 beacon-timer fix handles normal reconfiguration, and
+# the module unload path triggers kernel tasklet/NAPI warnings.
+#
+# Usage: /usr/sbin/mt7603-recover
+
+[ -d /sys/module/mt7603e ] || exit 0
+[ "$(uci -q get wireless.radio0.disabled)" = "1" ] && exit 0
+
+# Avoid double recovery when both the uci apply hook and /sbin/wifi run.
+LOCK=/tmp/mt7603-recover.pid
+if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
+    exit 0
+fi
+echo $$ > "$LOCK"
+trap 'rm -f "$LOCK"' EXIT
+
+NOW=$(date +%s)
+LAST=$(cat /tmp/mt7603-recover.last 2>/dev/null || echo 0)
+if [ $((NOW - LAST)) -lt 10 ]; then
+    exit 0
+fi
+echo "$NOW" > /tmp/mt7603-recover.last
+
+logger -t mt7603-recover "scheduled mt7603e reload"
+sleep 10
+logger -t mt7603-recover "reloading mt7603e after Wi-Fi reconfiguration"
+/sbin/wifi down >/dev/null 2>&1
+/sbin/rmmod mt7603e >/dev/null 2>&1
+/sbin/modprobe mt7603e >/dev/null 2>&1
+sleep 2
+/sbin/wifi up >/dev/null 2>&1
+logger -t mt7603-recover "recovery complete"
+exit 0

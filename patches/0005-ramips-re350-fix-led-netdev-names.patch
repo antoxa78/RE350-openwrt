@@ -1,0 +1,13 @@
+--- a/target/linux/ramips/mt7621/base-files/etc/board.d/01_leds
++++ b/target/linux/ramips/mt7621/base-files/etc/board.d/01_leds
+@@ -230,8 +230,8 @@
+ 	ucidef_set_led_netdev "wan-off" "Internet-off" "amber:wan" "wan" "link"
+ 	;;
+ tplink,re350-v1)
+-	ucidef_set_led_netdev "wifi2g" "Wifi 2.4G" "blue:wifi2G" "wlan0"
+-	ucidef_set_led_netdev "wifi5g" "Wifi 5G" "blue:wifi5G" "wlan1"
++	ucidef_set_led_netdev "wifi2g" "Wifi 2.4G" "blue:wifi2G" "phy0-ap0"
++	ucidef_set_led_netdev "wifi5g" "Wifi 5G" "blue:wifi5G" "phy1-ap0"
+ 	ucidef_set_led_netdev "eth_act" "LAN act" "green:eth_act" "lan" "tx rx"
+ 	ucidef_set_led_netdev "eth_link" "LAN link" "green:eth_link" "lan" "link"
+ 	;;
