@@ -3,8 +3,9 @@
 Status: **custom source build v15 is the current image and is verified on
 hardware. v15 enables the BusyBox NTP client by default (client only); the
 clock syncs at boot and after a reboot. The v12 beacon-timer fix, stable AP
-netdev names, and manual-only mt7603 recovery are retained. v14 remains the
-previous build; v11 is the fallback.**
+netdev names, and manual-only mt7603 recovery are retained. The running device
+also has the OOM-management overlay fix; a v16 image with that fix baked in is
+pending. v14 remains the previous build; v11 is the fallback.**
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
@@ -50,7 +51,8 @@ The source-built image adds:
 - `/usr/sbin/mt7603-recover` manual 2.4 GHz module-reload fallback
 - No firewall/NAT, PPP, odhcpd, or package manager
 - `hostapd-mini` (AP-only) instead of `wpad-mini`; `dropbear` included for diagnostics
-- 16 MB zram swap and early OOM protection for `netifd`/`hostapd`
+- 16 MB zram swap and early OOM protection for `netifd`/`hostapd`, plus the
+  web UI, LuCI CGI, SSH and NTP processes
 - Kernel IPv6 and netfilter disabled; `-Os`; unused drivers disabled
 
 Images (OpenWrt 25.12.6, custom build v15):

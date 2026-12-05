@@ -266,7 +266,38 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 
   Expected: `phy0-ap0` in both.
 
-## 9. Harmless boot-time `iw`/PCIe messages
+## 9. LuCI login lost after a Wi-Fi Save & Apply (OOM)
+
+**Symptom**
+
+- After changing the 5 GHz bandwidth or another Wi-Fi setting and pressing
+  **Save & Apply**, `http://192.168.1.250` refuses connections or shows a
+  blank/error page.
+- Ping and SSH still work. `logread` shows `Out of memory` kills of `uhttpd`,
+  `ucode`, `dropbear` or `modprobe`, and `procd: Instance uhttpd::instance1 ...
+  in a crash loop`.
+- The Wi-Fi APs may still be up; only the web UI is gone.
+
+**Cause**
+
+- The 64 MB RE350 runs close to its memory limit. A Wi-Fi reload spawns
+  mac80211/hostapd helpers while LuCI is using a CGI process, and the OOM
+  killer selects the highest `oom_score_adj` process.
+- The old `oom-protect` deliberately set `uhttpd`/`ucode` to `500`
+  (expendable) and `dropbear` to `-500`, so the web server was killed first and
+  procd could not keep it alive.
+
+**Fix**
+
+- `oom-protect` now sets `-1000` for `netifd`, `hostapd`, `wpad`, `procd`,
+  `ubusd`, `rpcd`, `uhttpd`, `ntpd`, `ucode`, `logd` and `dropbear`; only
+  `udhcpd`, firmware helpers and the serial `askfirst` remain expendable.
+- The running v15 device has the updated helper in its overlay. A v16 image
+  with the fix baked in is pending.
+- If the web UI is already down, reboot via SSH or restart `uhttpd`; after the
+  helper update it will stay at `-1000` across restarts.
+
+## 10. Harmless boot-time `iw`/PCIe messages
 
 **Symptom**
 

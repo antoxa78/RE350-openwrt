@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# Early OOM priority protection for netifd/hostapd/procd/ubusd.
+# Early OOM priority protection for network, web, SSH and NTP processes.
 
 START=10
 USE_PROCD=1

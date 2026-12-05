@@ -1,21 +1,21 @@
 #!/bin/sh
-# Keep the network/AP processes alive under memory pressure.
-# uhttpd and udhcpd are expendable; netifd, hostapd and SSH are not.
+# Keep the network/AP and management processes alive under memory pressure.
+# udhcpd, firmware helpers and the serial askfirst are expendable.
 
 echo -1000 > /proc/self/oom_score_adj 2>/dev/null
 
 while :; do
-	for name in netifd hostapd wpad procd ubusd; do
+	for name in netifd hostapd wpad procd ubusd rpcd uhttpd ntpd ucode logd; do
 		for pid in $(pidof "$name" 2>/dev/null); do
 			echo -1000 > "/proc/$pid/oom_score_adj" 2>/dev/null
 		done
 	done
 
 	for pid in $(pidof dropbear 2>/dev/null); do
-		echo -500 > "/proc/$pid/oom_score_adj" 2>/dev/null
+		echo -1000 > "/proc/$pid/oom_score_adj" 2>/dev/null
 	done
 
-	for name in uhttpd udhcpd; do
+	for name in udhcpd; do
 		for pid in $(pidof "$name" 2>/dev/null); do
 			echo 500 > "/proc/$pid/oom_score_adj" 2>/dev/null
 		done
