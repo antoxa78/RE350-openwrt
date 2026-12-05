@@ -157,10 +157,12 @@ noted. The normal `images/` ImageBuilder image has a different package set.
 - `luci-base`, `luci-mod-network`, `luci-mod-system`, Bootstrap theme, `uhttpd`
 - `luci-mod-status` in the custom source image (System/Kernel Log pages)
 - `hostapd-mini` — AP only, **WPA/WPA2-PSK only**
-- `relayd` + `luci-proto-relay` — same-subnet repeater via relay bridge
+- `relayd` + `luci-proto-relay` in the normal `images/` ImageBuilder image (not
+  the custom source image) for same-subnet repeater mode
 - `mt76` drivers for the RE350 radios
 - BusyBox `ntpd` NTP client enabled by default (client only; NTP server disabled)
-- `iw`, `iwinfo`, `relayd`, basic diagnostics
+- `uhttpd` capped at 10 connections and 1 script request to reduce OOM risk
+- `iw`, `iwinfo`, basic diagnostics
 
 ## What is NOT included
 

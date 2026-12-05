@@ -115,9 +115,13 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   and avoid disturbing the 5 GHz radio.
 - v5: keep `kmod-mt7603` and the radio0 config, switch to `hostapd-mini`
   (no `wpa_supplicant`), add `dropbear` for diagnostics, and reduce memory.
-- v16 (pending): bake the management OOM protection into `oom-protect`.
-  v15 devices need the overlay helper update; a Wi-Fi reload can otherwise
-  OOM-kill `uhttpd`/`ucode` and make LuCI unreachable.
+- v16 (pending): bake the management OOM protection into `oom-protect` and
+  the reduced uhttpd limits (`max_connections 10`, `max_script_requests 1`,
+  30 s/15 s timeouts). v15 devices need the overlay helper update; a Wi-Fi
+  reload can otherwise OOM-kill `uhttpd`/`ucode` and make LuCI unreachable.
+  Candidate package trims: `luci-mod-status`, `libmnl0`, `libnftnl11`,
+  `luci-lib-uqr`, `procd-seccomp`, `ubi-utils`, BusyBox
+  `FEATURE_NTPD_SERVER`/`NC`, and legacy crypto modules.
 - v15: enable the BusyBox NTP client by default. `99-system-tuning` used to
   set `system.ntp.enabled=0`; the new `99-time-ntp` uci-defaults script runs
   after it and sets `enabled=1`, `enable_server=0`, `use_dhcp=1`. The NTP

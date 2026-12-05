@@ -292,6 +292,9 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 - `oom-protect` now sets `-1000` for `netifd`, `hostapd`, `wpad`, `procd`,
   `ubusd`, `rpcd`, `uhttpd`, `ntpd`, `ucode`, `logd` and `dropbear`; only
   `udhcpd`, firmware helpers and the serial `askfirst` remain expendable.
+- `uhttpd` is capped at 10 connections, 3 requests and 1 script request, with
+  30 s script and 15 s network timeouts, reducing the number of concurrent
+  CGI/ucode processes.
 - The running v15 device has the updated helper in its overlay. A v16 image
   with the fix baked in is pending.
 - If the web UI is already down, reboot via SSH or restart `uhttpd`; after the
