@@ -12,18 +12,20 @@
 #       RE350_PASSWORD='...' ./scripts/flash-ssh.sh
 #
 # Options:
-#   --check   upload and verify the image, then stop (does not flash)
-#   --yes     do not ask for confirmation
-#   --force   skip the board name check
+#   --check          upload and verify the image, then stop (does not flash)
+#   --yes            do not ask for confirmation
+#   --force          skip the board name check
+#   --keep-settings  preserve /etc (sysupgrade without -n)
 #
 # Environment:
 #   RE350_HOST            current management address (default 192.168.1.250)
 #   RE350_REBOOT_HOST     address polled after reboot (default 192.168.1.250)
-#   RE350_IMAGE           sysupgrade image (default: current v18 image)
+#   RE350_IMAGE           sysupgrade image (default: current v19 image)
 #   RE350_PASSWORD        root password (required)
 #   RE350_KNOWN_HOSTS     known_hosts file to use (default: temporary file)
 #   RE350_REBOOT_TIMEOUT  seconds to wait after reboot (default 300)
 #   RE350_ASSUME_YES=1    same as --yes
+#   RE350_KEEP_SETTINGS=1 same as --keep-settings
 #
 # The password is passed to ssh through SSH_ASKPASS, never on the command line.
 set -euo pipefail
@@ -31,17 +33,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="${RE350_HOST:-192.168.1.250}"
 REBOOT_HOST="${RE350_REBOOT_HOST:-192.168.1.250}"
-IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
+IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
 CHECK_ONLY=0
 ASSUME_YES="${RE350_ASSUME_YES:-0}"
 FORCE="${RE350_FORCE:-0}"
+KEEP_SETTINGS="${RE350_KEEP_SETTINGS:-0}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) CHECK_ONLY=1 ;;
     --yes|-y) ASSUME_YES=1 ;;
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+    --keep-settings) KEEP_SETTINGS=1 ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -118,8 +122,14 @@ if [ "$CHECK_ONLY" = 1 ]; then
   exit 0
 fi
 
+if [ "$KEEP_SETTINGS" = 1 ]; then
+  SYSUPGRADE_FLAGS="--force"
+else
+  SYSUPGRADE_FLAGS="-n --force"
+fi
+
 if [ "$ASSUME_YES" != 1 ]; then
-  printf 'Flash %s to %s with sysupgrade -n --force? [y/N] ' "$(basename "$IMAGE")" "$HOST"
+  printf 'Flash %s to %s with sysupgrade %s? [y/N] ' "$(basename "$IMAGE")" "$HOST" "$SYSUPGRADE_FLAGS"
   read -r reply
   case "$reply" in
     y|Y|yes|YES) ;;
@@ -127,8 +137,8 @@ if [ "$ASSUME_YES" != 1 ]; then
   esac
 fi
 
-echo "== sysupgrade -n --force =="
-run_ssh "root@$HOST" 'sysupgrade -n --force /tmp/firmware.bin' || true
+echo "== sysupgrade $SYSUPGRADE_FLAGS =="
+run_ssh "root@$HOST" "sysupgrade $SYSUPGRADE_FLAGS /tmp/firmware.bin" || true
 
 echo "== waiting for reboot =="
 sleep 15

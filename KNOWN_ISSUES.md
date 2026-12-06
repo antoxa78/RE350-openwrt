@@ -343,3 +343,25 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 **Action**
 
 - None. v18 boots with both APs, 0 kernel warnings, and a stable 2.4 GHz link.
+
+## 12. OOM kills `urngd` during throughput tests
+
+**Symptom**
+
+- `logread` shows `Out of memory: Killed process ... (urngd)` during a 50 MB
+  speed test. The AP and SSH keep working.
+
+**Cause**
+
+- The 64 MB device keeps ~15 MB of unreclaimable kernel slab. `oom-protect` marks
+  every service `-1000`, so the OOM killer has no good victim and picks the
+  only unprotected process, `urngd`.
+- `vm.min_free_kbytes` was 8192, reserving 8 MB of the 56 MB usable RAM.
+
+**Fix**
+
+- Lower `vm.min_free_kbytes` to 4096 in `/etc/sysctl.d/11-memory.conf`, freeing
+  ~4 MB of headroom for allocations.
+- Protect `urngd` in `oom-protect` and set the serial `askfirst` to
+  `oom_score_adj=500`, making the unused console the designated victim instead
+  of the entropy daemon.

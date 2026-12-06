@@ -1,21 +1,23 @@
 # TP-Link RE350 v1.0 — OpenWrt 25.12.6 minimal LuCI
 
-Status: **custom source build v18 is the current image and is verified on
-hardware (2026-12-06). v18 keeps v17's features and is a memory/flash trim: it
-removes unused `libmbedtls`, `jansson`, `zlib`, `libuclient` and
-`kmod-crypto-des`, switches zram to `lzo-rle`, and tunes
-`vm.swappiness`/`vm.page-cluster`. v17 remains the fallback, with v11 as the
-older fallback. v17 adds the
-Wi-Fi Schedule LuCI page (`wifischedule`), cron/crond and Asia/Jerusalem
-timezone (schedule disabled by default), on top of v16's management OOM
-protection, uhttpd limits, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40,
-32 KB logging, and package trims. NTP syncs at boot and after reboot; the v12
-beacon-timer fix, stable AP netdev names, and manual-only mt7603 recovery
-remain.**
+Status: **custom source build v19 is the current image and is verified on
+hardware (2026-12-06). v19 keeps v18's memory/flash trim and fixes the OOM kill
+of `urngd` under throughput load: it
+lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`, leaving the unused
+serial `askfirst` as the designated OOM victim. v18 remains the fallback, with
+v17 and v11 as older fallbacks. v18 removes unused `libmbedtls`, `jansson`,
+`zlib`, `libuclient` and `kmod-crypto-des`, switches zram to `lzo-rle`, and
+tunes `vm.swappiness`/`vm.page-cluster`. v17 adds the Wi-Fi Schedule LuCI page
+(`wifischedule`), cron/crond and Asia/Jerusalem timezone (schedule disabled by
+default), on top of v16's management OOM protection, uhttpd limits, 2.4 GHz
+channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, and package trims. NTP
+syncs at boot and after reboot; the v12 beacon-timer fix, stable AP netdev
+names, and manual-only mt7603 recovery remain. The sanitized public image is
+published as GitHub release `v19-public`.**
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
-the only image in `images/` right now. The current v18 source build in
+the only image in `images/` right now. The current v19 source build in
 `images-custom/` omits `luci-mod-status` to save memory; use SSH `logread` for
 system/kernel logs. Both are size-optimized OpenWrt images for the
 TP-Link RE350 v1.0 (`tplink_re350-v1`, MT7621A, 8 MB flash, 64 MB RAM), intended as
@@ -24,7 +26,7 @@ a **bridged AP** or **same-subnet Wi-Fi repeater**.
 ## Normal ImageBuilder image summary (`images/`)
 
 The table below describes the normal ImageBuilder image in `images/`, not the
-custom source build. The custom v18 sizes are in the next section.
+custom source build. The custom v19 sizes are in the next section.
 
 | Item | Value |
 |---|---|
@@ -61,31 +63,40 @@ The source-built image adds:
 - Kernel IPv6 and netfilter disabled; `-Os`; unused drivers disabled
 - Unused `libmbedtls`/`jansson`/`zlib`/`libuclient` and `kmod-crypto-des`
   removed; zram uses `lzo-rle` with `vm.swappiness=100`, `vm.page-cluster=0`
+- v19 lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`; the serial
+  `askfirst` is the designated OOM victim
 
-Images (OpenWrt 25.12.6, custom build v18):
+Images (OpenWrt 25.12.6, custom build v19):
 
 ```text
-images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
-images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
-images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
-images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1.manifest
+images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1.manifest
 images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: rootfs 2,546,104 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
-initramfs 4,939,197 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
+Sizes: rootfs 2,545,872 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
+initramfs 4,938,689 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
 free (about 320 KB smaller than v17).
 
-Flash from OpenWrt LuCI with **Keep settings unchecked**:
+Flash from OpenWrt LuCI. Use **Keep settings unchecked** for a clean install,
+or **checked** to preserve an existing overlay (for example, a v18 device with
+`radio0` disabled and 5 GHz channel 100):
 
-`images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
+`images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
 
 **Important update notes**
 
 - Use the **sysupgrade** image in LuCI, not the factory image.
-- Uncheck **Keep settings**. The custom image already contains the baked
-  `192.168.1.250` / AP / DHCP configuration.
+- For a clean install, uncheck **Keep settings**; the custom image contains
+  the baked `192.168.1.250` / AP / DHCP configuration. To upgrade an existing
+  v18 device and keep live changes such as `radio0` disabled and 5 GHz channel
+  100, check **Keep settings** (or use `scripts/flash-ssh.sh
+  --keep-settings`).
+- v19 lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`, so heavy
+  throughput tests no longer leave the entropy daemon stopped.
 - v8 fixes the missing-overlay bug: `99_cleanup_udhcpd` used `exit 0` from a
   sourced preinit script, which skipped `mount_root` and `/tmp/sysinfo`. v8
   makes it a no-op. After flashing v8 or later, `/overlay` should be a mounted JFFS2
@@ -143,7 +154,7 @@ Image filenames include the OpenWrt version and a custom build number. Publish
 a later build with:
 
 ```sh
-scripts/publish-images.sh v18
+scripts/publish-images.sh v19
 ```
 
 ## Credentials and publishing
@@ -156,7 +167,7 @@ scripts/publish-images.sh v18
 - The root password is set on the device after flashing; it is not baked into
   the image. Use `scripts/flash-ssh.sh`, which uploads the sysupgrade image
   over SSH, verifies its SHA256 on the device, and runs
-  `sysupgrade -n --force`:
+  `sysupgrade -n --force` (or `sysupgrade --force` with `--keep-settings`):
 
   ```sh
   RE350_PASSWORD='...' ./scripts/flash-ssh.sh
@@ -165,7 +176,8 @@ scripts/publish-images.sh v18
   `RE350_HOST` is the current management address (default `192.168.1.250`),
   `RE350_REBOOT_HOST` is polled after reboot (default `192.168.1.250`, where
   `sysupgrade -n` puts the baked config), and `RE350_IMAGE` overrides the
-  image. Use `--check` to upload and verify without flashing.
+  image. Use `--check` to upload and verify without flashing, and
+  `--keep-settings` to preserve the existing overlay.
 - `scripts/flash-v4-ubus.py` is the older ubus/cgi-io path. It is unreliable
   on current images: cgi-io uploads can be reset by uhttpd timeouts, and the
   login-only ubus session may lack the `file` ACL (`sysupgrade` returns
@@ -223,7 +235,7 @@ images/
 screenshots/
   index.html          # visual preview of the minimal LuCI UI
 images-public/        # sanitized public images (placeholder Wi-Fi key)
-  openwrt-25.12.6-custom-v18-public-ramips-mt7621-tplink_re350-v1-*
+  openwrt-25.12.6-custom-v19-public-ramips-mt7621-tplink_re350-v1-*
   VERSION
   sha256sums
 scripts/
@@ -234,7 +246,7 @@ scripts/
   recover-tftp.sh
 ```
 
-Verify the custom v18 images before flashing:
+Verify the custom v19 images before flashing:
 
 ```sh
 cd images-custom
@@ -242,10 +254,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`c969849779346c66d1fac08ad5e393bb61e3960c01b5b71e5794936e6bbcbed8`
+`2d4b91959f50bb02bf89ffd7aeda4bc4af0bd6fc73a819ca85e996f63a97f98e`
 
 Sysupgrade SHA256:
-`1d751a4fcb2f27821c3cffacdc59f97afade78c74af32c1671ab4ac25fcdb9c4`
+`cdb8ab1dfb58d5fb1d3094570d10473ba99e920f3f476c7cdcddfc30afc1d706`
 
 ---
 
@@ -457,7 +469,7 @@ To reproduce a custom build:
    cd build/openwrt-src
    make -j"$(nproc)"
    cd ../..
-   scripts/publish-images.sh v18
+   scripts/publish-images.sh v19
    ```
 
 The LED board patch only affects freshly generated configs. Existing overlays

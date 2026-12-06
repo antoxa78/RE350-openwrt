@@ -1,11 +1,12 @@
 #!/bin/sh
-# Keep the network/AP and management processes alive under memory pressure.
-# udhcpd, firmware helpers and the serial askfirst are expendable.
+# Keep the network/AP, management and entropy processes alive under memory
+# pressure. udhcpd, firmware helpers and the serial askfirst are expendable;
+# askfirst is the designated OOM victim.
 
 echo -1000 > /proc/self/oom_score_adj 2>/dev/null
 
 while :; do
-	for name in netifd hostapd wpad procd ubusd rpcd uhttpd ntpd ucode logd crond; do
+	for name in netifd hostapd wpad procd ubusd rpcd uhttpd ntpd ucode logd crond urngd; do
 		for pid in $(pidof "$name" 2>/dev/null); do
 			echo -1000 > "/proc/$pid/oom_score_adj" 2>/dev/null
 		done
@@ -15,7 +16,7 @@ while :; do
 		echo -1000 > "/proc/$pid/oom_score_adj" 2>/dev/null
 	done
 
-	for name in udhcpd; do
+	for name in udhcpd askfirst; do
 		for pid in $(pidof "$name" 2>/dev/null); do
 			echo 500 > "/proc/$pid/oom_score_adj" 2>/dev/null
 		done

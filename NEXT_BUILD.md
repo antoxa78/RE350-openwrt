@@ -120,6 +120,26 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
 - `v18-public`: sanitized release built with `examples/wireless.example`
   (Wi-Fi key `CHANGE_ME_WIFI_KEY`), published as GitHub release `v18-public`.
 
+## v19 (OOM fix)
+
+- Lower `vm.min_free_kbytes` from 8192 to 4096, freeing ~4 MB of the 56 MB
+  usable RAM.
+- Protect `urngd` in `oom-protect`; set the serial `askfirst` to
+  `oom_score_adj=500` as the designated victim.
+- Verified with 3x sequential and 2x parallel 50 MB downloads: no new OOM,
+  `MemAvailable` rose from ~7.8 MB to ~12.8 MB, and `urngd` stayed alive.
+- Flash with **Keep settings** to preserve the live `radio0` disabled,
+  5 GHz channel 100/VHT80 config; the repo's baked wireless config is
+  unchanged.
+- Verified on hardware (2026-12-06): flashed with **Keep settings**;
+  `radio0` stayed disabled, 5 GHz stayed on channel 100/VHT80,
+  `vm.min_free_kbytes=4096`, `urngd` protected, and no OOM after the 50 MB
+  tests.
+- `v19-public`: sanitized release built with `examples/wireless.example`
+  (Wi-Fi key `CHANGE_ME_WIFI_KEY`), published as GitHub release `v19-public`.
+  Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
+  initramfs 4,938,966 B.
+
 ## Included fixes
 
 - `patches/0002-luci-flash-reconnect.patch` — make the LuCI sysupgrade
@@ -133,7 +153,7 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v18** (`v17` and `v11` kept as fallbacks).
+- Current image set: **custom v19** (`v18`, `v17` and `v11` kept as fallbacks).
 
 ## Included in v3 / v4
 
