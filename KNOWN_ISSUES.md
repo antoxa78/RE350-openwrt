@@ -49,7 +49,7 @@
 
 **Next build checks**
 
-- Use SSH `logread` for system/kernel logs; the custom v16 image omits
+- Use SSH `logread` for system/kernel logs; the custom v18 image omits
   `luci-mod-status` to save memory.
 - After flashing, capture `logread`/`dmesg` around:
   - boot
@@ -143,8 +143,10 @@
   cd images-custom && sha256sum -c sha256sums
   ```
 
-  Older custom/baked sysupgrade files were found truncated to 0 bytes; use the
-  verified **v11** image.
+  A 0-byte file means the copy is incomplete. Re-copy it from
+  `build/openwrt-src/bin/targets/ramips/mt7621/` via
+  `scripts/publish-images.sh v18` and re-check; do not rewrite a published
+  `.bin` in place. The verified **v11** image remains the fallback.
 - Use the **sysupgrade** image in LuCI, not the factory image.
 - The image is `compat_version 1.1` (DSA); the running config may still report
   `1.0` (swconfig). Uncheck **Keep settings** and, if LuCI still warns about
@@ -290,17 +292,36 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 **Fix**
 
 - `oom-protect` now sets `-1000` for `netifd`, `hostapd`, `wpad`, `procd`,
-  `ubusd`, `rpcd`, `uhttpd`, `ntpd`, `ucode`, `logd` and `dropbear`; only
+  `ubusd`, `rpcd`, `uhttpd`, `ntpd`, `ucode`, `logd`, `dropbear` and `crond`; only
   `udhcpd`, firmware helpers and the serial `askfirst` remain expendable.
 - `uhttpd` is capped at 10 connections, 3 requests and 1 script request, with
   30 s script and 15 s network timeouts, reducing the number of concurrent
   CGI/ucode processes.
-- The running v15 device has the updated helper in its overlay. A v16 image
-  with the fix baked in is pending.
+- The updated helper is baked into the v16-v18 images (the running v15
+  device only had it in its overlay).
 - If the web UI is already down, reboot via SSH or restart `uhttpd`; after the
   helper update it will stay at `-1000` across restarts.
+- v18 removes unused `libmbedtls`/`jansson`/`zlib`/`libuclient`/
+  `kmod-crypto-des` (~797 KB less installed size, ~321 KB smaller squashfs)
+  and switches zram to `lzo-rle` with `vm.swappiness=100`/`vm.page-cluster=0`,
+  leaving more RAM for LuCI and the AP stack.
 
-## 10. Harmless boot-time `iw`/PCIe messages
+## 10. Wi-Fi Schedule (v17)
+
+- The stock `wifischedule` backend controls the whole Wi-Fi stack
+  (`wifi down`/`wifi up`), not individual radios.
+- Turning Wi-Fi off drops Wi-Fi management; use the Ethernet/main-router path.
+- The 2.4 mt7603 reload is the risky path; test 5 GHz-only with a custom
+  per-radio script if needed, and keep `/usr/sbin/mt7603-recover` available.
+- The schedule is disabled by default. v17 adds `zoneinfo-core`/`zoneinfo-asia`
+  and sets `Asia/Jerusalem`; use the LuCI **WiFi Schedule** page.
+- The stock backend needs `crontab`/`crond`; v17 adds them and protects
+  `crond` in `oom-protect`.
+- v18 ships an empty (comment-only) `/etc/crontabs/root` so
+  `/etc/init.d/cron` starts `crond` on first boot even with the schedule
+  disabled; `wifischedule` and LuCI **Scheduled Tasks** add entries at runtime.
+
+## 11. Harmless boot-time `iw`/PCIe messages
 
 **Symptom**
 
@@ -321,4 +342,4 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 
 **Action**
 
-- None. v15 boots with both APs, 0 kernel warnings, and a stable 2.4 GHz link.
+- None. v18 boots with both APs, 0 kernel warnings, and a stable 2.4 GHz link.

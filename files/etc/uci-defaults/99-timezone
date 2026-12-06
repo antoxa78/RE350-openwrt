@@ -1,0 +1,11 @@
+#!/bin/sh
+# Set the schedule-friendly local timezone for Israel.
+
+[ -f /etc/config/system ] || exit 0
+
+uci set system.@system[0].zonename='Asia/Jerusalem'
+# POSIX fallback used when the zoneinfo file is unavailable. Must include the
+# IDT DST rules; plain "IST-2" would pin the clock to UTC+2 all year.
+uci set system.@system[0].timezone='IST-2IDT,M3.4.4/26,M10.5.0'
+uci commit system
+exit 0

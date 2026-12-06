@@ -1,0 +1,12 @@
+config global
+	option logging '0'
+	option enabled '0'
+	option recheck_interval '10'
+	option modules_retries '10'
+
+config entry 'Night'
+	option enabled '0'
+	option daysofweek 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'
+	option starttime '23:00'
+	option stoptime '07:00'
+	option forcewifidown '0'

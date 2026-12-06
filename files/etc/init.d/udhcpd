@@ -7,12 +7,13 @@ USE_PROCD=1
 
 # The S19 boot symlink starts this script before dhcp-autodetect has probed
 # for an upstream server. Only start when the autodetect script requests it.
-start() {
-	[ "$UDHCPD_MANUAL" = "1" ] || return 0
-	start_service
-}
-
+#
+# The guard must live in start_service(), not in a start() override: rc.common
+# sources this file and then, because USE_PROCD=1, replaces start() with its
+# own wrapper around start_service(). A start() guard here would never run.
 start_service() {
+	[ "$UDHCPD_MANUAL" = "1" ] || return 0
+
 	procd_open_instance
 	procd_set_param command /usr/sbin/udhcpd -f /etc/udhcpd.conf
 	procd_set_param respawn 3600 5 0

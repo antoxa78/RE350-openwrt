@@ -5,6 +5,12 @@
 Goal: automatically disable/enable the 2.4 GHz and/or 5 GHz radio on a daily
 schedule.
 
+v17 implements the stock `wifischedule` + `luci-app-wifischedule` backend and
+LuCI page. It schedules the **whole Wi-Fi stack** (`wifi down`/`wifi up`), not
+individual radios. v17 also adds cron/crond, zoneinfo, `Asia/Jerusalem`, and
+`crond` OOM protection; the schedule is disabled by default. The per-radio
+custom script below remains a later option.
+
 ### Design
 
 UCI config `/etc/config/wifi_schedule`:
@@ -88,6 +94,32 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
 - Verify BusyBox `udhcpd`/autodetect and zram swap on v6.
 - Test both APs after a warm reboot and after a hard power cycle.
 
+## v18 (memory/flash trim)
+
+- Removed unused `libmbedtls`, `jansson`, `zlib`, `libuclient` and
+  `kmod-crypto-des`: ~797 KB installed, rootfs 2,867,372 → 2,546,104 B.
+- zram compression `lzo` → `lzo-rle`; added `vm.swappiness=100` and
+  `vm.page-cluster=0` in `/etc/sysctl.d/11-memory.conf`.
+- `udhcpd` start guard moved into `start_service()` so the `S19udhcpd` boot
+  symlink is a real no-op and only `dhcp-autodetect` starts the server.
+- Ship a comment-only `/etc/crontabs/root` so `/etc/init.d/cron` starts
+  `crond` on first boot.
+- `Asia/Jerusalem` POSIX fallback now includes the IDT DST rules.
+- `scripts/build-minimal-image.sh` no longer removes `iw`.
+- Factory 5,088,284 B / sysupgrade 5,112,382 B; ~1.05 MB free in the OEM slot.
+- Verified on hardware (2026-12-06): clean flash with **Keep settings
+  unchecked** to `192.168.1.250`; both APs up (`phy0-ap0` channel 9/HT40,
+  `phy1-ap0` channel 36/VHT40); zram `[lzo-rle]`; `vm.swappiness=100`,
+  `vm.page-cluster=0`; `crond` running; DST-correct `Asia/Jerusalem`; no
+  OOM/tasklet/NAPI warnings. `sysupgrade -n` clears the root password; set it
+  again and it survives a warm reboot (JFFS2 overlay healthy).
+- `scripts/flash-ssh.sh` is the tested flasher: SSH upload, on-device SHA256
+  verification, `sysupgrade -n --force`, reboot polling. The older
+  `scripts/flash-v4-ubus.py` is kept as legacy (cgi-io resets and missing
+  `file` ACL on the login-only ubus session).
+- `v18-public`: sanitized release built with `examples/wireless.example`
+  (Wi-Fi key `CHANGE_ME_WIFI_KEY`), published as GitHub release `v18-public`.
+
 ## Included fixes
 
 - `patches/0002-luci-flash-reconnect.patch` — make the LuCI sysupgrade
@@ -101,7 +133,7 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v16** (`v11` kept as fallback).
+- Current image set: **custom v18** (`v17` and `v11` kept as fallbacks).
 
 ## Included in v3 / v4
 

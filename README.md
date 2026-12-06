@@ -1,16 +1,21 @@
 # TP-Link RE350 v1.0 — OpenWrt 25.12.6 minimal LuCI
 
-Status: **custom source build v16 is the current image and is verified on
-hardware. v16 bakes in the management OOM protection, reduced uhttpd limits,
-2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, 5 s OOM polling,
-and removes luci-mod-status/libmnl/libnftnl plus the BusyBox NTP-server/NC
-applets. NTP syncs at boot and after reboot; the v12 beacon-timer fix, stable
-AP netdev names, and manual-only mt7603 recovery remain. v11 is the
-fallback.**
+Status: **custom source build v18 is the current image and is verified on
+hardware (2026-12-06). v18 keeps v17's features and is a memory/flash trim: it
+removes unused `libmbedtls`, `jansson`, `zlib`, `libuclient` and
+`kmod-crypto-des`, switches zram to `lzo-rle`, and tunes
+`vm.swappiness`/`vm.page-cluster`. v17 remains the fallback, with v11 as the
+older fallback. v17 adds the
+Wi-Fi Schedule LuCI page (`wifischedule`), cron/crond and Asia/Jerusalem
+timezone (schedule disabled by default), on top of v16's management OOM
+protection, uhttpd limits, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40,
+32 KB logging, and package trims. NTP syncs at boot and after reboot; the v12
+beacon-timer fix, stable AP netdev names, and manual-only mt7603 recovery
+remain.**
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
-the only image in `images/` right now. The current v16 source build in
+the only image in `images/` right now. The current v18 source build in
 `images-custom/` omits `luci-mod-status` to save memory; use SSH `logread` for
 system/kernel logs. Both are size-optimized OpenWrt images for the
 TP-Link RE350 v1.0 (`tplink_re350-v1`, MT7621A, 8 MB flash, 64 MB RAM), intended as
@@ -19,7 +24,7 @@ a **bridged AP** or **same-subnet Wi-Fi repeater**.
 ## Normal ImageBuilder image summary (`images/`)
 
 The table below describes the normal ImageBuilder image in `images/`, not the
-custom source build. The custom v15 sizes are in the next section.
+custom source build. The custom v18 sizes are in the next section.
 
 | Item | Value |
 |---|---|
@@ -54,24 +59,27 @@ The source-built image adds:
 - 16 MB zram swap and early OOM protection for `netifd`/`hostapd`, plus the
   web UI, LuCI CGI, SSH and NTP processes
 - Kernel IPv6 and netfilter disabled; `-Os`; unused drivers disabled
+- Unused `libmbedtls`/`jansson`/`zlib`/`libuclient` and `kmod-crypto-des`
+  removed; zram uses `lzo-rle` with `vm.swappiness=100`, `vm.page-cluster=0`
 
-Images (OpenWrt 25.12.6, custom build v16):
+Images (OpenWrt 25.12.6, custom build v18):
 
 ```text
-images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
-images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
-images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
-images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1.manifest
+images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1.manifest
 images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: rootfs 2,817,984 B, factory 5,350,428 B, sysupgrade 5,374,526 B,
-initramfs 5,215,508 B. The 6,160,384-byte OEM slot leaves ~767–791 KB free.
+Sizes: rootfs 2,546,104 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
+initramfs 4,939,197 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
+free (about 320 KB smaller than v17).
 
 Flash from OpenWrt LuCI with **Keep settings unchecked**:
 
-`images-custom/openwrt-25.12.6-custom-v16-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
+`images-custom/openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
 
 **Important update notes**
 
@@ -135,7 +143,7 @@ Image filenames include the OpenWrt version and a custom build number. Publish
 a later build with:
 
 ```sh
-scripts/publish-images.sh v15
+scripts/publish-images.sh v18
 ```
 
 ## Credentials and publishing
@@ -146,8 +154,28 @@ scripts/publish-images.sh v15
 - Prebuilt images in `images-custom/` contain the baked passphrase and are
   ignored by git. Do not publish the `.bin` files.
 - The root password is set on the device after flashing; it is not baked into
-  the image. `scripts/flash-v4-ubus.py` accepts `RE350_IMAGE` (defaults to the
-  v16 sysupgrade image) and requires `RE350_PASSWORD` in the environment.
+  the image. Use `scripts/flash-ssh.sh`, which uploads the sysupgrade image
+  over SSH, verifies its SHA256 on the device, and runs
+  `sysupgrade -n --force`:
+
+  ```sh
+  RE350_PASSWORD='...' ./scripts/flash-ssh.sh
+  ```
+
+  `RE350_HOST` is the current management address (default `192.168.1.250`),
+  `RE350_REBOOT_HOST` is polled after reboot (default `192.168.1.250`, where
+  `sysupgrade -n` puts the baked config), and `RE350_IMAGE` overrides the
+  image. Use `--check` to upload and verify without flashing.
+- `scripts/flash-v4-ubus.py` is the older ubus/cgi-io path. It is unreliable
+  on current images: cgi-io uploads can be reset by uhttpd timeouts, and the
+  login-only ubus session may lack the `file` ACL (`sysupgrade` returns
+  `Access denied`). Prefer `scripts/flash-ssh.sh`.
+- `images-public/` holds sanitized images built with the
+  `CHANGE_ME_WIFI_KEY` placeholder; these are the ones suitable for a GitHub
+  release. Build one by copying `examples/wireless.example` over the build
+  tree's `files/etc/config/wireless`, rebuilding, copying the artifacts to
+  `images-public/` with the `-public` suffix, then restoring the real
+  `files/etc/config/wireless`.
 
 ## What is included
 
@@ -161,6 +189,8 @@ noted. The normal `images/` ImageBuilder image has a different package set.
 - `mt76` drivers for the RE350 radios
 - BusyBox `ntpd` NTP client enabled by default (client only; NTP server disabled)
 - `uhttpd` capped at 10 connections and 1 script request to reduce OOM risk
+- Wi-Fi Schedule LuCI page (`wifischedule`) with Asia/Jerusalem timezone;
+  disabled by default; controls the whole Wi-Fi stack
 - `iw`, `iwinfo`, basic diagnostics
 
 ## What is NOT included
@@ -176,7 +206,8 @@ The exclusions below describe the custom source image unless noted.
 - **SSH** is included in the custom source image (`dropbear`) for diagnostics;
   the normal `images/` image removes it. Disable it later if not wanted.
 - **No package manager** (`apk`) — cannot install packages at runtime.
-- **No WPA3/SAE, 802.11r/k/v, 802.11w, mesh or WPS** — `wpad-mini` is WPA2-PSK only.
+- **No WPA3/SAE, 802.11r/k/v, 802.11w, mesh or WPS** — `hostapd-mini`
+  (custom image) / `wpad-mini` (`images/`) are WPA/WPA2-PSK only.
 - **No IPv6 DHCP/RA services** — IPv4 in practice.
 
 ## Files
@@ -191,11 +222,19 @@ images/
   sha256sums
 screenshots/
   index.html          # visual preview of the minimal LuCI UI
+images-public/        # sanitized public images (placeholder Wi-Fi key)
+  openwrt-25.12.6-custom-v18-public-ramips-mt7621-tplink_re350-v1-*
+  VERSION
+  sha256sums
 scripts/
   build-minimal-image.sh
+  flash-ssh.sh
+  flash-v4-ubus.py
+  publish-images.sh
+  recover-tftp.sh
 ```
 
-Verify the custom v15 images before flashing:
+Verify the custom v18 images before flashing:
 
 ```sh
 cd images-custom
@@ -203,10 +242,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`a471108a4a1a5b97f84e3421d35c0341ad7d4b9f854ed4885acc3adfbb548224`
+`c969849779346c66d1fac08ad5e393bb61e3960c01b5b71e5794936e6bbcbed8`
 
 Sysupgrade SHA256:
-`f3474d8caac9b87f6cad5163ffb042935c4e814cc3c9f44f97ec89ac94e1a1f7`
+`1d751a4fcb2f27821c3cffacdc59f97afade78c74af32c1671ab4ac25fcdb9c4`
 
 ---
 
@@ -418,7 +457,7 @@ To reproduce a custom build:
    cd build/openwrt-src
    make -j"$(nproc)"
    cd ../..
-   scripts/publish-images.sh v15
+   scripts/publish-images.sh v18
    ```
 
 The LED board patch only affects freshly generated configs. Existing overlays

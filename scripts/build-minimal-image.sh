@@ -36,7 +36,7 @@ PACKAGES="\
 -kmod-nf-log6 -kmod-nf-nat -kmod-nf-reject -kmod-nf-reject6 -kmod-nfnetlink \
 -libmnl0 -libnftnl11 -ubi-utils -procd-seccomp -procd-ujail \
 -apk -apk-mbedtls -libmbedtls -ca-bundle -uclient-fetch -libustream-mbedtls \
--kmod-crypto-hw-eip93 -wpad-basic-mbedtls -iw \
+-kmod-crypto-hw-eip93 -wpad-basic-mbedtls \
 wpad-mini relayd luci-base luci-mod-network luci-mod-system \
 luci-theme-bootstrap uhttpd uhttpd-mod-ubus luci-proto-relay"
 

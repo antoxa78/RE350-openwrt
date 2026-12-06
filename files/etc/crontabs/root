@@ -1,0 +1,2 @@
+# Keep /etc/crontabs non-empty so /etc/init.d/cron starts crond on first boot.
+# wifischedule and LuCI "Scheduled Tasks" add their entries below at runtime.

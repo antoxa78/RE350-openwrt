@@ -1,8 +1,10 @@
 #!/bin/sh
 # Intentionally a no-op.
 #
-# The udhcpd init script is guarded by UDHCPD_MANUAL, so the S19udhcpd
-# boot symlink does nothing and S99dhcp-autodetect can probe first.
+# The udhcpd init script guards start_service() with UDHCPD_MANUAL, so the
+# S19udhcpd boot symlink does nothing and S99dhcp-autodetect can probe first.
+# Keep that guard inside start_service(), not in a start() override: rc.common
+# replaces start() for USE_PROCD=1 services.
 #
 # Do NOT call exit here: this file is sourced from /etc/preinit.  Exiting
 # would skip preinit_main and therefore mount_root/sysinfo, leaving the
