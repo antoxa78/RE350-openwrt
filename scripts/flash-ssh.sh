@@ -20,7 +20,7 @@
 # Environment:
 #   RE350_HOST            current management address (default 192.168.1.250)
 #   RE350_REBOOT_HOST     address polled after reboot (default 192.168.1.250)
-#   RE350_IMAGE           sysupgrade image (default: current v19 image)
+#   RE350_IMAGE           sysupgrade image (default: current v20 image)
 #   RE350_PASSWORD        root password (required)
 #   RE350_KNOWN_HOSTS     known_hosts file to use (default: temporary file)
 #   RE350_REBOOT_TIMEOUT  seconds to wait after reboot (default 300)
@@ -33,7 +33,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="${RE350_HOST:-192.168.1.250}"
 REBOOT_HOST="${RE350_REBOOT_HOST:-192.168.1.250}"
-IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
+IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
 CHECK_ONLY=0
 ASSUME_YES="${RE350_ASSUME_YES:-0}"
 FORCE="${RE350_FORCE:-0}"

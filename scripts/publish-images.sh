@@ -47,6 +47,11 @@ Target: ramips/mt7621
 Profile: tplink_re350-v1
 EOF
 
-(cd "$DEST" && sha256sum "$BASE"*.bin > sha256sums)
+(cd "$DEST" && {
+	if [ -f sha256sums ]; then
+		grep -F -v -- "$BASE" sha256sums || true
+	fi
+	sha256sum "$BASE"*.bin
+} | sort -k2 > sha256sums.new && mv sha256sums.new sha256sums)
 
 echo "Published $BASE-* to $DEST"

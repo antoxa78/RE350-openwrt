@@ -22,12 +22,14 @@ config wifi-iface 'default_radio0'
 	option key 'CHANGE_ME_WIFI_KEY'
 	option disabled '0'
 
+# 5 GHz: non-DFS channel 36 with VHT80. This avoids the 60 s DFS CAC and
+# radar-triggered channel changes on channel 100 while keeping 80 MHz.
 config wifi-device 'radio1'
 	option type 'mac80211'
 	option path '1e140000.pcie/pci0000:00/0000:00:01.0/0000:02:00.0'
 	option band '5g'
 	option channel '36'
-	option htmode 'VHT40'
+	option htmode 'VHT80'
 	option country 'IL'
 
 config wifi-iface 'default_radio1'

@@ -1,23 +1,30 @@
 # TP-Link RE350 v1.0 — OpenWrt 25.12.6 minimal LuCI
 
-Status: **custom source build v19 is the current image and is verified on
-hardware (2026-12-06). v19 keeps v18's memory/flash trim and fixes the OOM kill
-of `urngd` under throughput load: it
-lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`, leaving the unused
-serial `askfirst` as the designated OOM victim. v18 remains the fallback, with
-v17 and v11 as older fallbacks. v18 removes unused `libmbedtls`, `jansson`,
-`zlib`, `libuclient` and `kmod-crypto-des`, switches zram to `lzo-rle`, and
-tunes `vm.swappiness`/`vm.page-cluster`. v17 adds the Wi-Fi Schedule LuCI page
-(`wifischedule`), cron/crond and Asia/Jerusalem timezone (schedule disabled by
-default), on top of v16's management OOM protection, uhttpd limits, 2.4 GHz
-channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, and package trims. NTP
-syncs at boot and after reboot; the v12 beacon-timer fix, stable AP netdev
-names, and manual-only mt7603 recovery remain. The sanitized public image is
-published as GitHub release `v19-public`.**
+Status: **custom source build v20 is the current image and is verified on
+hardware (2026-12-06). v20 bakes 5 GHz channel 36/VHT80 (non-DFS) instead of
+VHT40 and adds nine targeted mt76 TX-scheduler/power-save backports
+(`patches/0202`–`0210`, `kmod-mt76` r7). v19 remains the fallback and keeps
+v18's memory/flash trim and fixes the OOM kill of `urngd` under throughput
+load: it lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`, leaving the
+unused serial `askfirst` as the designated OOM victim. v18 remains the older
+fallback, with v17 and v11 before it. v18 removes unused `libmbedtls`,
+`jansson`, `zlib`, `libuclient` and `kmod-crypto-des`, switches zram to
+`lzo-rle`, and tunes `vm.swappiness`/`vm.page-cluster`. v17 adds the Wi-Fi
+Schedule LuCI page (`wifischedule`), cron/crond and Asia/Jerusalem timezone
+(schedule disabled by default), on top of v16's management OOM protection,
+uhttpd limits, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging,
+and package trims. NTP syncs at boot and after reboot; the v12 beacon-timer
+fix, stable AP netdev names, and manual-only mt7603 recovery remain. The
+sanitized public image is published as GitHub release `v20-public`.**
+
+v20 was flashed with **Keep settings** on 2026-12-06 and the live AP now runs
+channel 36/VHT80 with `kmod-mt76 ... r7`, no driver errors, and 0% packet loss
+to the gateway. The older published v19 images remain channel 36/VHT40 with the
+stock 25.12.6 mt76 patch set.
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
-the only image in `images/` right now. The current v19 source build in
+the only image in `images/` right now. The current v20 source build in
 `images-custom/` omits `luci-mod-status` to save memory; use SSH `logread` for
 system/kernel logs. Both are size-optimized OpenWrt images for the
 TP-Link RE350 v1.0 (`tplink_re350-v1`, MT7621A, 8 MB flash, 64 MB RAM), intended as
@@ -26,7 +33,7 @@ a **bridged AP** or **same-subnet Wi-Fi repeater**.
 ## Normal ImageBuilder image summary (`images/`)
 
 The table below describes the normal ImageBuilder image in `images/`, not the
-custom source build. The custom v19 sizes are in the next section.
+custom source build. The custom v20 sizes are in the next section.
 
 | Item | Value |
 |---|---|
@@ -53,8 +60,9 @@ The source-built image adds:
 - `/usr/sbin/dhcp-autodetect` (automatic DHCP server on/off based on upstream)
 - Minimal LuCI + Bootstrap theme; use SSH `logread` for system/kernel logs
 - Baked AP/LAN config: `192.168.1.250`, `OpenWRT_2.4GHz` / `OpenWRT_5.0GHz`,
-  WPA2, country IL, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40; AP
-  interfaces pinned to `phy0-ap0` / `phy1-ap0`
+  WPA2, country IL, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT80 (v20
+  source default; v19 images use VHT40); AP interfaces pinned to `phy0-ap0` /
+  `phy1-ap0`
 - `/usr/sbin/mt7603-recover` manual 2.4 GHz module-reload fallback
 - No firewall/NAT, PPP, odhcpd, or package manager
 - `hostapd-mini` (AP-only) instead of `wpad-mini`; `dropbear` included for diagnostics
@@ -66,35 +74,40 @@ The source-built image adds:
 - v19 lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`; the serial
   `askfirst` is the designated OOM victim
 
-Images (OpenWrt 25.12.6, custom build v19):
+Images (OpenWrt 25.12.6, custom build v20; the v19 set is kept as fallback):
 
 ```text
-images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
-images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
-images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
-images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1.manifest
+images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1.manifest
 images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: rootfs 2,545,872 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
-initramfs 4,938,689 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
+Sizes: rootfs 2,546,232 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
+initramfs 4,939,098 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
 free (about 320 KB smaller than v17).
 
 Flash from OpenWrt LuCI. Use **Keep settings unchecked** for a clean install,
-or **checked** to preserve an existing overlay (for example, a v18 device with
+or **checked** to preserve an existing overlay (for example, a v19 device with
 `radio0` disabled and 5 GHz channel 100):
 
-`images-custom/openwrt-25.12.6-custom-v19-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
+`images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
 
 **Important update notes**
 
 - Use the **sysupgrade** image in LuCI, not the factory image.
 - For a clean install, uncheck **Keep settings**; the custom image contains
   the baked `192.168.1.250` / AP / DHCP configuration. To upgrade an existing
-  v18 device and keep live changes such as `radio0` disabled and 5 GHz channel
+  v19 device and keep live changes such as `radio0` disabled and 5 GHz channel
   100, check **Keep settings** (or use `scripts/flash-ssh.sh
   --keep-settings`).
+- v20 bakes 5 GHz channel 36/VHT80 and adds the nine mt76 TX/power-save
+  backports (`kmod-mt76` r7). A Keep-settings upgrade keeps the live channel
+  and `radio0` state; set `wireless.radio1.channel=36` and
+  `wireless.radio1.htmode=VHT80` if the preserved config still uses another
+  channel.
 - v19 lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`, so heavy
   throughput tests no longer leave the entropy daemon stopped.
 - v8 fixes the missing-overlay bug: `99_cleanup_udhcpd` used `exit 0` from a
@@ -154,7 +167,7 @@ Image filenames include the OpenWrt version and a custom build number. Publish
 a later build with:
 
 ```sh
-scripts/publish-images.sh v19
+scripts/publish-images.sh v20
 ```
 
 ## Credentials and publishing
@@ -187,7 +200,7 @@ scripts/publish-images.sh v19
   release. Build one by copying `examples/wireless.example` over the build
   tree's `files/etc/config/wireless`, rebuilding, copying the artifacts to
   `images-public/` with the `-public` suffix, then restoring the real
-  `files/etc/config/wireless`.
+  `files/etc/config/wireless`. The current public release is `v20-public`.
 
 ## What is included
 
@@ -235,7 +248,7 @@ images/
 screenshots/
   index.html          # visual preview of the minimal LuCI UI
 images-public/        # sanitized public images (placeholder Wi-Fi key)
-  openwrt-25.12.6-custom-v19-public-ramips-mt7621-tplink_re350-v1-*
+  openwrt-25.12.6-custom-v20-public-ramips-mt7621-tplink_re350-v1-*
   VERSION
   sha256sums
 scripts/
@@ -246,7 +259,7 @@ scripts/
   recover-tftp.sh
 ```
 
-Verify the custom v19 images before flashing:
+Verify the custom v20 images before flashing:
 
 ```sh
 cd images-custom
@@ -254,10 +267,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`2d4b91959f50bb02bf89ffd7aeda4bc4af0bd6fc73a819ca85e996f63a97f98e`
+`b113571f3d8e46cd4a28870c3f31447672c075a3cfe0d538fc2ba2c35c75d60e`
 
 Sysupgrade SHA256:
-`cdb8ab1dfb58d5fb1d3094570d10473ba99e920f3f476c7cdcddfc30afc1d706`
+`3a4bf32acc924637b115f4c62002ceef0660687c625bf071f3e6cfd020df5bec`
 
 ---
 
@@ -463,13 +476,16 @@ To reproduce a custom build:
      `target/linux/ramips/mt7621/base-files/etc/board.d/01_leds`
    - `patches/0077-*.patch` and `patches/0078-*.patch` to
      `package/kernel/mt76/patches/`
+   - `patches/0202-*.patch` through `patches/0210-*.patch` to
+     `package/kernel/mt76/patches/`, then set `PKG_RELEASE:=7` in
+     `package/kernel/mt76/Makefile`
 4. Build and republish:
 
    ```sh
    cd build/openwrt-src
    make -j"$(nproc)"
    cd ../..
-   scripts/publish-images.sh v19
+   scripts/publish-images.sh v20
    ```
 
 The LED board patch only affects freshly generated configs. Existing overlays

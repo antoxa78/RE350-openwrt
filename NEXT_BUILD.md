@@ -140,6 +140,47 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
   initramfs 4,938,966 B.
 
+## v20 (current)
+
+- Bakes 5 GHz **channel 36/VHT80** (non-DFS) as the source default in
+  `files/etc/config/wireless` and `examples/wireless.example`. Channel 36
+  avoids the 60 s DFS CAC and radar-triggered channel changes on channel 100;
+  VHT80 keeps the 867 Mbps PHY rate. v19 images remain channel 36/VHT40.
+- Built and flashed on 2026-12-06 with **Keep settings**. The preserved overlay
+  had `radio1.channel='auto'`; it was set to 36/VHT80 after the upgrade. Live
+  AP state: channel 36 (5180 MHz), 80 MHz, center 5210 MHz, 23 dBm,
+  `kmod-mt76* ... r7`, no mt76 errors, and 0% ping loss to the gateway.
+  AP-side client RSSI was about −74 to −83 dBm with NSS1/NSS2 clients.
+- Still to verify on hardware: compare channel 36/VHT80 with channel 100/VHT80
+  and with narrower VHT40/VHT20 at the same location (AP-side RSSI, NSS,
+  retries, ping and throughput).
+- Prepared nine mt76 TX/power-save backports in `patches/0202-*` through
+  `patches/0210-*`, also copied into the build tree with `kmod-mt76` bumped to
+  `r7`:
+  - `0202` EOSP bit in the QoS header of the last U-APSD frame
+  - `0203` preserve the more-data bit when releasing buffered frames
+  - `0204` serialise mt76x02 wcid drop-mask updates
+  - `0205` clear the mt76x02 wcid drop mask for all PS responses
+  - `0206` lock/validate the wcid in `mt76_tx_status_skb_add()`
+  - `0207` destroy `wcid->pktid` under `status_lock`
+  - `0208` clear `dev->wcid[]` before `mt76_wcid_cleanup()` at reset
+  - `0209` keep mt76x02 A-MSDU subframe buffers at even addresses
+  - `0210` validate mt76x02 TX-status rate indexes
+- Clean `package/kernel/mt76` rebuild passed with all patches applied and
+  produced `mt76.ko`, `mt76x02-lib.ko`, `mt7603e.ko`, `mt76x2-common.ko` and
+  `mt76x2e.ko`.
+- Not included: `41b98d77` is already backported by OpenWrt patch `0130`;
+  `f8b59ca3` depends on HW PS-buffering support that is not present in the
+  25.12.6 mt76 tree. RSSI averaging, DFS/recovery, and mt7603-specific PS
+  fixes remain outside this targeted set.
+- `v20-public`: sanitized release built from `examples/wireless.example`
+  (Wi-Fi key `CHANGE_ME_WIFI_KEY`), published as GitHub release `v20-public`.
+  Public rootfs 2,546,400 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
+  initramfs 4,939,481 B.
+  - factory SHA256 `a9edf8b2f774bf9c0e0a6c56864c4b6ad2dce782fcbf0e79f20396fd3fb18f49`
+  - sysupgrade SHA256 `8ff9c976c5a5ce65b7da9824650fce995e62ac2abb34dc0f170531f70823bfe4`
+  - initramfs SHA256 `abdea6bba3b1b6fa7900d4791ae2406fce953f6d5e6e0f81e78c7820e62fea42`
+
 ## Included fixes
 
 - `patches/0002-luci-flash-reconnect.patch` — make the LuCI sysupgrade
@@ -153,7 +194,8 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v19** (`v18`, `v17` and `v11` kept as fallbacks).
+- Current image set: **custom v20** (`v19`, `v18`, `v17` and `v11` kept as
+  fallbacks). The public sanitized release is **`v20-public`**.
 
 ## Included in v3 / v4
 
