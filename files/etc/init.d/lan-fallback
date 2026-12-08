@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# LAN DHCP client with a static fallback when the upstream router is absent.
+# prepare must run before network (START=20); boot runs in the background so it
+# does not delay the boot process.
+#
+# Do NOT set USE_PROCD here. rc.common tests only whether USE_PROCD is non-empty
+# and, if so, replaces start() with its procd wrapper. USE_PROCD=0 would turn
+# this into a procd service and our start() would never run.
+
+START=19
+
+start() {
+	/usr/sbin/lan-fallback prepare
+	/usr/sbin/lan-fallback boot &
+}
+
+stop() {
+	/usr/sbin/lan-fallback stop
+}

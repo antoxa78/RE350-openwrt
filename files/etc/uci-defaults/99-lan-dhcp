@@ -1,0 +1,28 @@
+#!/bin/sh
+# Migrate the old baked static LAN configuration (192.168.1.250/24 with
+# gateway/DNS 192.168.1.1) to the v21 DHCP client model. A user-customized
+# static address is left untouched.
+
+[ -f /etc/config/network ] || exit 0
+
+proto=$(uci -q get network.lan.proto)
+ipaddr=$(uci -q get network.lan.ipaddr)
+
+if [ "$proto" = "static" ] && [ "$ipaddr" = "192.168.1.250/24" ]; then
+	uci set network.lan.proto='dhcp'
+	uci set network.lan.hostname='re350'
+	uci -q delete network.lan.ipaddr
+	uci -q delete network.lan.netmask
+	uci -q delete network.lan.gateway
+	uci -q delete network.lan.dns
+	uci -q delete network.lan.ip6assign
+	uci commit network
+fi
+
+# Drop the v20 udhcpd autodetect switch; lan-fallback decides when to start it.
+if [ -f /etc/config/udhcpd ] && uci -q get udhcpd.lan.autodetect >/dev/null 2>&1; then
+	uci -q delete udhcpd.lan.autodetect
+	uci commit udhcpd
+fi
+
+exit 0

@@ -140,7 +140,80 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
   initramfs 4,938,966 B.
 
-## v20 (current)
+## v21 (current)
+
+### LAN DHCP with fallback
+
+- `lan` is now a DHCP client on `br-lan` (`proto dhcp`, hostname `re350`).
+  With an Ethernet uplink to the main router, the extender receives an address,
+  gateway and DNS from that router and bridges Wi-Fi clients transparently.
+- `files/usr/sbin/lan-fallback` waits for an upstream lease at boot. If none is
+  available, it stops the DHCP client, switches `lan` to `192.168.250.1/24`,
+  and starts BusyBox `udhcpd` with pool `192.168.250.100–199` and router
+  `192.168.250.1`. This is management-only: no internet and no DNS.
+- The DHCP client and fallback DHCP server are never active together, so the
+  extender cannot lease an address from itself.
+- `/usr/sbin/lan-fallback retry` tries DHCP again without rebooting after the
+  uplink is connected or the main router is powered on.
+- `99-lan-dhcp` migrates the old baked `192.168.1.250/24` config to DHCP on the
+  first boot after a Keep-settings upgrade. A custom static LAN config is left
+  alone.
+- Removed `dhcp-autodetect`; `udhcpd` is started only by `lan-fallback`.
+- Verification: boot with the uplink connected and confirm the lease, gateway,
+  DNS, and that `udhcpd` is not running. Then boot without an upstream DHCP
+  server and confirm `192.168.250.1`, a `192.168.250.x` client lease, and no
+  DHCP client process. Reconnect the uplink and run `lan-fallback retry`.
+
+### Wi-Fi Schedule fix
+
+The live v20 device had `wifi_schedule.Night.enabled='1'` but
+`wifi_schedule.@global[0].enabled='0'` and an empty (comment-only) crontab.
+The backend creates no cron jobs when the global switch is off, and the stock
+`wifi_schedule` init script only applies the current window; it does not
+regenerate cron entries. As a result, nothing happened at the configured
+10:00/01:00 times.
+
+v21:
+
+- The local `/etc/init.d/wifi_schedule` override calls
+  `/usr/bin/wifi_schedule.sh cron` at boot, so cron entries are regenerated
+  after a sysupgrade or a crontab replacement.
+- The local `wifi_schedule.sh` override fixes the time-window check for
+  schedules that span midnight (for example 10:00–01:00), including the
+  previous-day check in the early-morning part.
+- `wifi_schedule.sh cron` logs a warning when an entry is enabled but the
+  global switch is off.
+- The global switch is still required: enabling only an entry does not start
+  the schedule.
+
+### Build results
+
+- Built on 2026-12-08. Sizes: rootfs 2,548,728 B, factory 5,088,284 B,
+  sysupgrade 5,112,382 B, initramfs 4,940,443 B.
+- Factory SHA256:
+  `f6a8c4587c026d82abc53a5a27ec2e76b126fe56719a27a84f4b4eaeb56cd94b`
+- Sysupgrade SHA256:
+  `385eb60dfcffd3d97cddf62531a5c681705d36066234e748bef5f89d3d351b68`
+- Verified in the squashfs: DHCP LAN config, `lan-fallback` init/service,
+  `99-lan-dhcp`, boot rc.d links, the patched `wifi_schedule.sh` (executable
+  init script, BusyBox-compatible time arithmetic), and no `dhcp-autodetect`
+  files.
+- Hardware test (2026-12-08): the published image (`385eb60d…`) was flashed
+  with Keep settings. On the 192.168.31.0/24 main router it received
+  `192.168.31.140`, `udhcpd` stayed off, and `re350` resolved to that lease.
+  The restored schedule had `global=0`, so the boot hook logged
+  `entry 'Night' is enabled but the global schedule switch is off` and created
+  no cron entries; setting `global=1` generated the 11:00 start / 01:00
+  next-day `forcestop` pair.
+- Fallback was exercised by switching `br-lan` to `192.168.250.1/24`, starting
+  `udhcpd`, and leaving no `udhcpc` client; `lan-fallback retry` restored the
+  DHCP lease and stopped `udhcpd`. A boot that gets no upstream lease enters
+  fallback and does not auto-recover; `lan-fallback retry` or a reboot is
+  required. This was observed when the extender booted before the upstream
+  DHCP server was ready.
+- Not published yet; v20 remains the public release.
+
+## v20
 
 - Bakes 5 GHz **channel 36/VHT80** (non-DFS) as the source default in
   `files/etc/config/wireless` and `examples/wireless.example`. Channel 36
@@ -194,8 +267,8 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v20** (`v19`, `v18`, `v17` and `v11` kept as
-  fallbacks). The public sanitized release is **`v20-public`**.
+- Current image set: **custom v21** (`v20`, `v19`, `v18`, `v17` and `v11`
+  kept as fallbacks). The public sanitized release is still **`v20-public`**.
 
 ## Included in v3 / v4
 

@@ -1,12 +1,12 @@
 #!/bin/sh /etc/rc.common
 # BusyBox udhcpd DHCP server for the LAN bridge.
-# Not enabled at boot by default; dhcp-autodetect starts it when needed.
+# Used only in fallback mode, when lan-fallback finds no upstream DHCP lease.
 
 START=19
 USE_PROCD=1
 
-# The S19 boot symlink starts this script before dhcp-autodetect has probed
-# for an upstream server. Only start when the autodetect script requests it.
+# The S19 boot symlink starts this script before the network and fallback
+# checks are complete. Only start when lan-fallback explicitly requests it.
 #
 # The guard must live in start_service(), not in a start() override: rc.common
 # sources this file and then, because USE_PROCD=1, replaces start() with its

@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# Startup script for wifi_schedule.
+#
+# The stock init script only calls "startup", which applies the current time
+# window. Regenerate the cron entries too, so the schedule keeps working after
+# a sysupgrade or after /etc/crontabs/root was edited or replaced.
+
+START=99
+
+start() {
+	/usr/bin/wifi_schedule.sh cron
+}

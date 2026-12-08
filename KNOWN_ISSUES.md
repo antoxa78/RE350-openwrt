@@ -76,12 +76,16 @@
 - `luci-mod-system` `flash.js` calls:
   `ui.awaitReconnect('192.168.1.1', 'openwrt.lan')`
   when Keep settings is unchecked.
-- This device uses `192.168.1.250` and hostname `RE350`, so the reconnect
-  poll never succeeds and the page never reloads.
+- v20 and earlier used `192.168.1.250` and hostname `RE350`, so the reconnect
+  poll never succeeded and the page never reloaded.
+- v21 uses DHCP; the extender's address is whatever the main router leases to
+  hostname `re350` (or `192.168.250.1` in fallback mode).
 
 **Workaround**
 
-- Refresh `http://192.168.1.250`.
+- Refresh the address you used to open LuCI. On v21, check the main router's
+  lease table for `re350`, or use `http://192.168.250.1` if the fallback is
+  active.
 
 **Fix**
 
@@ -102,7 +106,8 @@
 
 - LuCI is fast immediately after boot.
 - Enabling `radio0` (2.4 GHz / mt7603) makes LuCI pages slow and eventually
-  unresponsive; ping loss to `192.168.1.250` rises.
+  unresponsive; ping loss to the management address (`192.168.1.250` on v20
+  and earlier, the DHCP lease or `192.168.250.1` on v21) rises.
 - Disabling `radio0` restores normal responsiveness.
 
 **Cause**
@@ -123,6 +128,7 @@
 - Power cycle after a hard hang.
 - v6 adds zram swap and early OOM protection; both APs can start when
   dnsmasq/ntpd/uhttpd/dhcp-autodetect are not competing for RAM.
+  (v21 replaces `dhcp-autodetect` with `lan-fallback`.)
 - v9 applies the upstream mt7603 deadlock fix (`4cc2907f`): queue
   `mac_work` immediately after a failed channel configuration instead of
   calling it synchronously.
@@ -273,8 +279,8 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 **Symptom**
 
 - After changing the 5 GHz bandwidth or another Wi-Fi setting and pressing
-  **Save & Apply**, `http://192.168.1.250` refuses connections or shows a
-  blank/error page.
+  **Save & Apply**, the LuCI management address (`192.168.1.250` on v20 and
+  earlier) refuses connections or shows a blank/error page.
 - Ping and SSH still work. `logread` shows `Out of memory` kills of `uhttpd`,
   `ucode`, `dropbear` or `modprobe`, and `procd: Instance uhttpd::instance1 ...
   in a crash loop`.
@@ -306,7 +312,7 @@ RPC call to uci/get failed with ubus code 4: Resource not found
   and switches zram to `lzo-rle` with `vm.swappiness=100`/`vm.page-cluster=0`,
   leaving more RAM for LuCI and the AP stack.
 
-## 10. Wi-Fi Schedule (v17)
+## 10. Wi-Fi Schedule (v17, fixed in v21)
 
 - The stock `wifischedule` backend controls the whole Wi-Fi stack
   (`wifi down`/`wifi up`), not individual radios.
@@ -320,6 +326,16 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 - v18 ships an empty (comment-only) `/etc/crontabs/root` so
   `/etc/init.d/cron` starts `crond` on first boot even with the schedule
   disabled; `wifischedule` and LuCI **Scheduled Tasks** add entries at runtime.
+- **The global “Enable Wifi Schedule” switch must be on.** Enabling only a
+  schedule entry does not create cron jobs. v21 logs
+  `entry '...' is enabled but the global schedule switch is off` when this
+  happens.
+- v21 overrides the stock init script: `/usr/bin/wifi_schedule.sh cron` runs at
+  boot, so the cron entries are regenerated after a sysupgrade or a replaced
+  `/etc/crontabs/root`.
+- v21 also fixes the time-window calculation for schedules that span midnight
+  (for example 10:00–01:00). The stock code only checked the evening part and
+  could disable Wi-Fi on a reboot between midnight and the stop time.
 
 ## 11. Harmless boot-time `iw`/PCIe messages
 
@@ -365,3 +381,44 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 - Protect `urngd` in `oom-protect` and set the serial `askfirst` to
   `oom_score_adj=500`, making the unused console the designated victim instead
   of the entropy daemon.
+
+## 13. LAN DHCP fallback (v21)
+
+**Normal behavior**
+
+- `lan` is a DHCP client on `br-lan` (`proto dhcp`, hostname `re350`). The
+  extender gets its address, gateway and DNS from the main router, and Wi-Fi
+  clients are bridged to that router.
+- The old baked `192.168.1.250/24` config is migrated to DHCP once by
+  `99-lan-dhcp`. A custom static LAN config is not changed.
+
+**Fallback behavior**
+
+- If no upstream DHCP lease is available at boot, `lan-fallback` switches
+  `br-lan` to `192.168.250.1/24` and starts BusyBox `udhcpd` with pool
+  `192.168.250.100–199`.
+- The fallback is management-only: no internet and no DNS.
+- The extender must not run its DHCP server and DHCP client on the same bridge
+  at the same time, or it would lease an address from itself. `lan-fallback`
+  stops `udhcpd` before enabling the client and stops the client before
+  starting `udhcpd`.
+
+**Known limitations**
+
+- The fallback decision is made once per boot. If the upstream DHCP server
+  appears later, run `/usr/sbin/lan-fallback retry` or reboot.
+- The boot wait is 30 seconds. If the extender boots before the main router
+  finishes booting, it can enter fallback even though the Ethernet link is
+  connected. Reboot the extender (or run `lan-fallback retry`) after the main
+  router is ready.
+- `lan-fallback retry` assumes the LAN is in DHCP/fallback mode. Do not run it
+  if you intentionally configured a custom static LAN: it resets `lan` to DHCP
+  and removes the static address/gateway/DNS fields.
+- There is no automatic retry after entering fallback; recovery needs
+  `lan-fallback retry` or a reboot.
+- During fallback, devices on the upstream L2 can receive `192.168.250.x`
+  leases if the upstream router has no DHCP server. This is the same risk as
+  the old autodetect design. Keep the extender isolated from a DHCP-less
+  upstream network.
+- After v21 the LAN address is a DHCP lease. Add a reservation for hostname
+  `re350` on the main router if the management address should be stable.

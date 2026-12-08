@@ -1,0 +1,166 @@
+#!/bin/sh
+# Keep the LAN usable when the upstream DHCP server is absent.
+#
+# Normal mode: network.lan.proto=dhcp. br-lan receives its address, gateway and
+# DNS from the main router, and Wi-Fi clients are bridged to that router.
+#
+# Fallback mode: if no DHCP lease is obtained at boot, switch lan to
+# 192.168.250.1/24 and start BusyBox udhcpd on the same bridge. The extender is
+# then reachable at 192.168.250.1 and hands out 192.168.250.100-199, but has no
+# internet because there is no upstream router.
+#
+# The fallback decision is made once per boot. A UCI flag records the automatic
+# change so the next boot retries DHCP first. Run "lan-fallback retry" after
+# connecting the uplink to try DHCP again without rebooting.
+
+TAG="lan-fallback"
+IFACE="br-lan"
+FALLBACK_ADDR="192.168.250.1"
+FALLBACK_CIDR="${FALLBACK_ADDR}/24"
+
+log() { logger -t "$TAG" "$*"; }
+
+# True when br-lan has an IPv4 address that did not come from the fallback.
+have_upstream_lease() {
+	ip -4 -o addr show dev "$IFACE" 2>/dev/null | awk -v fb="$FALLBACK_ADDR" '
+		$3 == "inet" {
+			split($4, a, "/")
+			if (a[1] != fb && a[1] !~ /^169\.254\./)
+				found = 1
+		}
+		END { exit(found ? 0 : 1) }
+	'
+}
+
+fallback_present() {
+	ip -4 addr show dev "$IFACE" 2>/dev/null | grep -q "inet ${FALLBACK_ADDR}/"
+}
+
+udhcpd_running() {
+	pidof udhcpd >/dev/null 2>&1
+}
+
+stop_udhcpd() {
+	if udhcpd_running; then
+		/etc/init.d/udhcpd stop 2>/dev/null
+		log "stopped fallback DHCP server"
+	fi
+}
+
+start_udhcpd() {
+	[ "$(uci -q get udhcpd.lan.enabled || echo 1)" = "1" ] || {
+		log "fallback DHCP disabled by udhcpd.lan.enabled"
+		return 0
+	}
+	if ! udhcpd_running; then
+		UDHCPD_MANUAL=1 /etc/init.d/udhcpd start 2>/dev/null
+		log "started fallback DHCP server"
+	fi
+}
+
+clear_fallback_uci() {
+	uci set network.lan.proto='dhcp'
+	uci -q delete network.lan.ipaddr
+	uci -q delete network.lan.netmask
+	uci -q delete network.lan.gateway
+	uci -q delete network.lan.dns
+	uci -q delete network.lan.ip6assign
+	uci -q delete network.lan.fallback
+	uci commit network
+}
+
+prepare_boot() {
+	# Only undo a fallback that this script applied. If the address or proto
+	# was changed manually, leave the user's static configuration alone.
+	[ "$(uci -q get network.lan.fallback || echo 0)" = "1" ] || return 0
+	[ "$(uci -q get network.lan.proto)" = "static" ] || {
+		uci -q delete network.lan.fallback
+		uci commit network
+		return 0
+	}
+	[ "$(uci -q get network.lan.ipaddr)" = "$FALLBACK_CIDR" ] || {
+		uci -q delete network.lan.fallback
+		uci commit network
+		return 0
+	}
+	clear_fallback_uci
+	log "reset lan to DHCP for this boot"
+}
+
+wait_for_lease() {
+	local i=0
+	while [ "$i" -lt 30 ]; do
+		have_upstream_lease && return 0
+		sleep 1
+		i=$((i + 1))
+	done
+	return 1
+}
+
+apply_fallback() {
+	# The DHCP client must be stopped before udhcpd starts on the same bridge,
+	# otherwise netifd's udhcpc would obtain a lease from our own server.
+	stop_udhcpd
+
+	if [ "$(uci -q get network.lan.fallback || echo 0)" != "1" ] || ! fallback_present; then
+		log "no upstream DHCP lease; switching lan to ${FALLBACK_CIDR}"
+		uci set network.lan.proto='static'
+		uci set network.lan.ipaddr="$FALLBACK_CIDR"
+		uci -q delete network.lan.netmask
+		uci -q delete network.lan.gateway
+		uci -q delete network.lan.dns
+		uci -q delete network.lan.ip6assign
+		uci set network.lan.fallback='1'
+		uci commit network
+		ifdown lan 2>/dev/null
+		ifup lan
+		local i=0
+		while [ "$i" -lt 10 ]; do
+			fallback_present && break
+			sleep 1
+			i=$((i + 1))
+		done
+	fi
+
+	start_udhcpd
+}
+
+boot() {
+	# udhcpc starts with the network interface. Wait for its lease directly;
+	# network_is_up is not reliable while netifd is still finishing setup.
+	if wait_for_lease; then
+		stop_udhcpd
+		log "upstream DHCP lease present; using DHCP"
+	else
+		apply_fallback
+	fi
+}
+
+retry() {
+	# Try DHCP again after the uplink was connected or the main router was
+	# powered on. Safe to run while fallback DHCP is active.
+	stop_udhcpd
+	clear_fallback_uci
+	ifdown lan 2>/dev/null
+	ifup lan
+	if wait_for_lease; then
+		log "upstream DHCP is available; fallback disabled"
+	else
+		apply_fallback
+	fi
+}
+
+stop() {
+	stop_udhcpd
+}
+
+case "$1" in
+	prepare) prepare_boot ;;
+	boot) boot ;;
+	retry) retry ;;
+	stop) stop ;;
+	*)
+		echo "usage: $0 prepare|boot|retry|stop" >&2
+		exit 1
+		;;
+esac

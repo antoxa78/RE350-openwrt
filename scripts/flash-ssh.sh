@@ -8,7 +8,7 @@
 #
 # Usage:
 #   RE350_PASSWORD='...' ./scripts/flash-ssh.sh
-#   RE350_HOST=192.168.1.5 RE350_REBOOT_HOST=192.168.1.250 \
+#   RE350_HOST=re350 RE350_REBOOT_HOST='re350 192.168.250.1' \
 #       RE350_PASSWORD='...' ./scripts/flash-ssh.sh
 #
 # Options:
@@ -18,9 +18,13 @@
 #   --keep-settings  preserve /etc (sysupgrade without -n)
 #
 # Environment:
-#   RE350_HOST            current management address (default 192.168.1.250)
-#   RE350_REBOOT_HOST     address polled after reboot (default 192.168.1.250)
-#   RE350_IMAGE           sysupgrade image (default: current v20 image)
+#   RE350_HOST            current management address (default re350; set the
+#                         DHCP lease address if the host cannot resolve it)
+#   RE350_REBOOT_HOST     address(es) polled after reboot, space-separated
+#                         (default: 192.168.250.1 re350; v21 uses DHCP, so add
+#                         the new lease or use the hostname if the main router
+#                         resolves it)
+#   RE350_IMAGE           sysupgrade image (default: current v21 image)
 #   RE350_PASSWORD        root password (required)
 #   RE350_KNOWN_HOSTS     known_hosts file to use (default: temporary file)
 #   RE350_REBOOT_TIMEOUT  seconds to wait after reboot (default 300)
@@ -31,9 +35,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HOST="${RE350_HOST:-192.168.1.250}"
-REBOOT_HOST="${RE350_REBOOT_HOST:-192.168.1.250}"
-IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
+HOST="${RE350_HOST:-re350}"
+REBOOT_HOSTS="${RE350_REBOOT_HOST:-192.168.250.1 re350}"
+IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v21-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
 CHECK_ONLY=0
 ASSUME_YES="${RE350_ASSUME_YES:-0}"
 FORCE="${RE350_FORCE:-0}"
@@ -45,7 +49,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) ASSUME_YES=1 ;;
     --force) FORCE=1 ;;
     --keep-settings) KEEP_SETTINGS=1 ;;
-    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -142,18 +146,29 @@ run_ssh "root@$HOST" "sysupgrade $SYSUPGRADE_FLAGS /tmp/firmware.bin" || true
 
 echo "== waiting for reboot =="
 sleep 15
-HOSTS=("$REBOOT_HOST")
-[ "$HOST" = "$REBOOT_HOST" ] || HOSTS+=("$HOST")
+HOSTS=()
+for h in $REBOOT_HOSTS "$HOST"; do
+  case " ${HOSTS[*]} " in
+    *" $h "*) ;;
+    *) HOSTS+=("$h") ;;
+  esac
+done
 deadline=$((SECONDS + ${RE350_REBOOT_TIMEOUT:-300}))
 while [ "$SECONDS" -lt "$deadline" ]; do
   for h in "${HOSTS[@]}"; do
-    if curl -s -o /dev/null --max-time 2 "http://$h/"; then
-      echo "device is back at $h"
-      exit 0
+    if curl -s -o /dev/null --max-time 2 --noproxy '*' "http://$h/"; then
+      # Confirm this is the RE350, not a stale/other device on the same address.
+      board="$(run_ssh "root@$h" 'cat /tmp/sysinfo/board_name 2>/dev/null || true' 2>/dev/null || true)"
+      if [ "$board" = "tplink,re350-v1" ]; then
+        echo "device is back at $h"
+        exit 0
+      fi
     fi
   done
   sleep 5
 done
 
-echo "device did not answer within ${RE350_REBOOT_TIMEOUT:-300}s; check it manually" >&2
+echo "device did not answer within ${RE350_REBOOT_TIMEOUT:-300}s." >&2
+echo "v21 obtains its LAN address by DHCP; check the main router's lease table" >&2
+echo "or set RE350_REBOOT_HOST to the new address." >&2
 exit 1

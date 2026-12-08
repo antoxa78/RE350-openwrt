@@ -2,7 +2,8 @@
 # Intentionally a no-op.
 #
 # The udhcpd init script guards start_service() with UDHCPD_MANUAL, so the
-# S19udhcpd boot symlink does nothing and S99dhcp-autodetect can probe first.
+# S19udhcpd boot symlink does nothing and lan-fallback can start it only after
+# the DHCP client has failed to obtain an upstream lease.
 # Keep that guard inside start_service(), not in a start() override: rc.common
 # replaces start() for USE_PROCD=1 services.
 #

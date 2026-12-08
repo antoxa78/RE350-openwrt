@@ -14,8 +14,5 @@ config device
 
 config interface 'lan'
 	option device 'br-lan'
-	option proto 'static'
-	option ipaddr '192.168.1.250/24'
-	option gateway '192.168.1.1'
-	list dns '192.168.1.1'
-	option ip6assign '60'
+	option proto 'dhcp'
+	option hostname 're350'

@@ -1,30 +1,52 @@
 # TP-Link RE350 v1.0 — OpenWrt 25.12.6 minimal LuCI
 
-Status: **custom source build v20 is the current image and is verified on
-hardware (2026-12-06). v20 bakes 5 GHz channel 36/VHT80 (non-DFS) instead of
-VHT40 and adds nine targeted mt76 TX-scheduler/power-save backports
-(`patches/0202`–`0210`, `kmod-mt76` r7). v19 remains the fallback and keeps
-v18's memory/flash trim and fixes the OOM kill of `urngd` under throughput
-load: it lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`, leaving the
-unused serial `askfirst` as the designated OOM victim. v18 remains the older
-fallback, with v17 and v11 before it. v18 removes unused `libmbedtls`,
-`jansson`, `zlib`, `libuclient` and `kmod-crypto-des`, switches zram to
-`lzo-rle`, and tunes `vm.swappiness`/`vm.page-cluster`. v17 adds the Wi-Fi
-Schedule LuCI page (`wifischedule`), cron/crond and Asia/Jerusalem timezone
-(schedule disabled by default), on top of v16's management OOM protection,
-uhttpd limits, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging,
-and package trims. NTP syncs at boot and after reboot; the v12 beacon-timer
-fix, stable AP netdev names, and manual-only mt7603 recovery remain. The
-sanitized public image is published as GitHub release `v20-public`.**
+Status: **custom source build v21 is the current image. v21 changes the LAN
+from the fixed `192.168.1.250/24` address to a DHCP client on `br-lan`
+(hostname `re350`). With an Ethernet uplink, the extender receives an address,
+gateway and DNS from the main router and bridges Wi-Fi clients transparently.
+If no upstream DHCP server answers at boot, it falls back to `192.168.250.1/24`
+and starts BusyBox `udhcpd` with pool `192.168.250.100–199`, so the extender
+stays manageable but has no internet until the uplink is available. v21 also
+regenerates the Wi-Fi Schedule cron entries at boot and fixes schedules that
+span midnight. v20 remains the previous build: it bakes 5 GHz channel
+36/VHT80 (non-DFS) and adds nine targeted mt76 TX-scheduler/power-save
+backports (`patches/0202`–`0210`, `kmod-mt76` r7). v19 remains the older
+fallback and keeps v18's memory/flash trim and fixes the OOM kill of `urngd`
+under throughput load: it lowers `vm.min_free_kbytes` to 4 MB and protects
+`urngd`, leaving the unused serial `askfirst` as the designated OOM victim.
+v18 removes unused `libmbedtls`, `jansson`, `zlib`, `libuclient` and
+`kmod-crypto-des`, switches zram to `lzo-rle`, and tunes
+`vm.swappiness`/`vm.page-cluster`. v17 adds the Wi-Fi Schedule LuCI page
+(`wifischedule`), cron/crond and Asia/Jerusalem timezone (schedule disabled by
+default), on top of v16's management OOM protection, uhttpd limits, 2.4 GHz
+channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, and package trims. NTP
+syncs at boot and after reboot; the v12 beacon-timer fix, stable AP netdev
+names, and manual-only mt7603 recovery remain. The sanitized v20 image is
+published as GitHub release `v20-public`; v21 has not been published yet.**
 
-v20 was flashed with **Keep settings** on 2026-12-06 and the live AP now runs
+v21 was flashed with **Keep settings** on 2026-12-08. The live LAN moved from
+static `192.168.1.250/24` to DHCP. On the current main router
+(`192.168.31.0/24`) the extender received `192.168.31.140`, `udhcpd` stayed
+off, and the router resolved `re350` to that lease; the old `192.168.1.122`
+and `192.168.1.250` addresses are stale. The preserved Wi-Fi schedule had the
+global switch off, so the patched script logged `entry 'Night' is enabled but
+the global schedule switch is off` and created no cron entries; enabling the
+switch generated the 11:00 start and 01:00 next-day stop entries.
+
+Fallback mode was tested by switching `br-lan` to `192.168.250.1/24` and
+starting `udhcpd` (with no `udhcpc` client); `lan-fallback retry` restored the
+DHCP lease and stopped `udhcpd`. A boot that gets no upstream lease enters
+fallback and stays there until `retry` or a reboot; this can happen when the
+extender boots before the main router is ready.
+
+v20 was flashed with **Keep settings** on 2026-12-06 and the live AP ran
 channel 36/VHT80 with `kmod-mt76 ... r7`, no driver errors, and 0% packet loss
 to the gateway. The older published v19 images remain channel 36/VHT40 with the
 stock 25.12.6 mt76 patch set.
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
-the only image in `images/` right now. The current v20 source build in
+the only image in `images/` right now. The current v21 source build in
 `images-custom/` omits `luci-mod-status` to save memory; use SSH `logread` for
 system/kernel logs. Both are size-optimized OpenWrt images for the
 TP-Link RE350 v1.0 (`tplink_re350-v1`, MT7621A, 8 MB flash, 64 MB RAM), intended as
@@ -33,7 +55,7 @@ a **bridged AP** or **same-subnet Wi-Fi repeater**.
 ## Normal ImageBuilder image summary (`images/`)
 
 The table below describes the normal ImageBuilder image in `images/`, not the
-custom source build. The custom v20 sizes are in the next section.
+custom source build. The custom v21 sizes are in the next section.
 
 | Item | Value |
 |---|---|
@@ -55,14 +77,18 @@ re-checking the size.
 
 The source-built image adds:
 
-- BusyBox `udhcpd` DHCP server with one-shot upstream autodetect
-- No `dnsmasq`/`odhcpd`; DNS is forwarded to the main router `192.168.1.1`
-- `/usr/sbin/dhcp-autodetect` (automatic DHCP server on/off based on upstream)
+- LAN DHCP client on `br-lan` (`proto dhcp`, hostname `re350`); fallback
+  `192.168.250.1/24` and BusyBox `udhcpd` pool `192.168.250.100–199` when no
+  upstream lease is available
+- No `dnsmasq`/`odhcpd`; DNS comes from the upstream DHCP lease (fallback mode
+  has no DNS or internet)
+- `/usr/sbin/lan-fallback` (DHCP/fallback selection and fallback DHCP server)
+- Regenerates Wi-Fi Schedule cron entries at boot; overnight schedule windows
+  are evaluated correctly
 - Minimal LuCI + Bootstrap theme; use SSH `logread` for system/kernel logs
-- Baked AP/LAN config: `192.168.1.250`, `OpenWRT_2.4GHz` / `OpenWRT_5.0GHz`,
-  WPA2, country IL, 2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT80 (v20
-  source default; v19 images use VHT40); AP interfaces pinned to `phy0-ap0` /
-  `phy1-ap0`
+- Baked AP config: `OpenWRT_2.4GHz` / `OpenWRT_5.0GHz`, WPA2, country IL,
+  2.4 GHz channel 9/HT40, 5 GHz channel 36/VHT80 (v20 source default; v19
+  images use VHT40); AP interfaces pinned to `phy0-ap0` / `phy1-ap0`
 - `/usr/sbin/mt7603-recover` manual 2.4 GHz module-reload fallback
 - No firewall/NAT, PPP, odhcpd, or package manager
 - `hostapd-mini` (AP-only) instead of `wpad-mini`; `dropbear` included for diagnostics
@@ -74,35 +100,44 @@ The source-built image adds:
 - v19 lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`; the serial
   `askfirst` is the designated OOM victim
 
-Images (OpenWrt 25.12.6, custom build v20; the v19 set is kept as fallback):
+Images (OpenWrt 25.12.6, custom build v21; the v20 and v19 sets are kept as
+fallbacks):
 
 ```text
-images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
-images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
-images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
-images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1.manifest
+images-custom/openwrt-25.12.6-custom-v21-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+images-custom/openwrt-25.12.6-custom-v21-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+images-custom/openwrt-25.12.6-custom-v21-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+images-custom/openwrt-25.12.6-custom-v21-ramips-mt7621-tplink_re350-v1.manifest
 images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: rootfs 2,546,232 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
-initramfs 4,939,098 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
-free (about 320 KB smaller than v17).
+Sizes: rootfs 2,548,728 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
+initramfs 4,940,443 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
+free.
 
 Flash from OpenWrt LuCI. Use **Keep settings unchecked** for a clean install,
-or **checked** to preserve an existing overlay (for example, a v19 device with
-`radio0` disabled and 5 GHz channel 100):
+or **checked** to preserve an existing overlay (for example, a v20 device with
+`radio0` disabled and 5 GHz channel 36):
 
-`images-custom/openwrt-25.12.6-custom-v20-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
+`images-custom/openwrt-25.12.6-custom-v21-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
 
 **Important update notes**
 
 - Use the **sysupgrade** image in LuCI, not the factory image.
 - For a clean install, uncheck **Keep settings**; the custom image contains
-  the baked `192.168.1.250` / AP / DHCP configuration. To upgrade an existing
-  v19 device and keep live changes such as `radio0` disabled and 5 GHz channel
-  100, check **Keep settings** (or use `scripts/flash-ssh.sh
-  --keep-settings`).
+  the baked AP / DHCP configuration. To upgrade an existing v20 device and keep
+  live changes such as `radio0` disabled and 5 GHz channel 36, check **Keep
+  settings** (or use `scripts/flash-ssh.sh --keep-settings`).
+- v21 moves LAN to DHCP. On the first boot after a Keep-settings upgrade, the
+  `99-lan-dhcp` migration converts the old baked `192.168.1.250/24` address to
+  `proto dhcp` (hostname `re350`) and removes the old gateway/DNS. Find the new
+  address in the main router's lease table. If no upstream DHCP server answers,
+  the extender falls back to `192.168.250.1/24` and serves
+  `192.168.250.100–199` itself.
+- v21 regenerates the Wi-Fi Schedule cron entries at boot and fixes overnight
+  windows. The schedule still needs **Enable Wifi Schedule** in LuCI; enabling
+  only an entry is not enough.
 - v20 bakes 5 GHz channel 36/VHT80 and adds the nine mt76 TX/power-save
   backports (`kmod-mt76` r7). A Keep-settings upgrade keeps the live channel
   and `radio0` state; set `wireless.radio1.channel=36` and
@@ -167,7 +202,7 @@ Image filenames include the OpenWrt version and a custom build number. Publish
 a later build with:
 
 ```sh
-scripts/publish-images.sh v20
+scripts/publish-images.sh v21
 ```
 
 ## Credentials and publishing
@@ -186,11 +221,16 @@ scripts/publish-images.sh v20
   RE350_PASSWORD='...' ./scripts/flash-ssh.sh
   ```
 
-  `RE350_HOST` is the current management address (default `192.168.1.250`),
-  `RE350_REBOOT_HOST` is polled after reboot (default `192.168.1.250`, where
-  `sysupgrade -n` puts the baked config), and `RE350_IMAGE` overrides the
-  image. Use `--check` to upload and verify without flashing, and
-  `--keep-settings` to preserve the existing overlay.
+  `RE350_HOST` is the current management address (default `re350`; if the
+  host's DNS cannot resolve it, use the address from the main router's lease
+  table). `RE350_REBOOT_HOST` is polled after reboot and accepts a
+  space-separated list of addresses or a hostname (default
+  `192.168.250.1 re350`). If v21 receives a different DHCP lease, set
+  `RE350_REBOOT_HOST` to that address, or add a DHCP reservation for hostname
+  `re350`. After the HTTP check, the script verifies the board name over SSH
+  before declaring the device back. `RE350_IMAGE` overrides the image. Use
+  `--check` to upload and verify without flashing, and `--keep-settings` to
+  preserve the existing overlay.
 - `scripts/flash-v4-ubus.py` is the older ubus/cgi-io path. It is unreliable
   on current images: cgi-io uploads can be reset by uhttpd timeouts, and the
   login-only ubus session may lack the `file` ACL (`sysupgrade` returns
@@ -215,7 +255,9 @@ noted. The normal `images/` ImageBuilder image has a different package set.
 - BusyBox `ntpd` NTP client enabled by default (client only; NTP server disabled)
 - `uhttpd` capped at 10 connections and 1 script request to reduce OOM risk
 - Wi-Fi Schedule LuCI page (`wifischedule`) with Asia/Jerusalem timezone;
-  disabled by default; controls the whole Wi-Fi stack
+  disabled by default; controls the whole Wi-Fi stack. Enabling an entry is
+  not enough: **Enable Wifi Schedule** must also be on. v21 regenerates cron
+  entries at boot and handles schedules that span midnight.
 - `iw`, `iwinfo`, basic diagnostics
 
 ## What is NOT included
@@ -225,8 +267,9 @@ The exclusions below describe the custom source image unless noted.
 - **No `luci-mod-status`** — no Overview/Firewall/Log dashboard in either
   image; use SSH `logread` for system/kernel logs. The Wireless page still
   shows radios, SSIDs and Associated Stations.
-- **No `dnsmasq`/`odhcpd`** — DHCP is provided by BusyBox `udhcpd`, which the
-  autodetect script starts only when no upstream DHCP server responds.
+- **No `dnsmasq`/`odhcpd`** — `lan` is a DHCP client. BusyBox `udhcpd` runs
+  only in fallback mode, when no upstream DHCP server responds; fallback mode
+  has no DNS or internet.
 - **No firewall/NAT** — this is a bridged AP/repeater image, not a router.
 - **SSH** is included in the custom source image (`dropbear`) for diagnostics;
   the normal `images/` image removes it. Disable it later if not wanted.
@@ -259,7 +302,7 @@ scripts/
   recover-tftp.sh
 ```
 
-Verify the custom v20 images before flashing:
+Verify the custom v21 images before flashing:
 
 ```sh
 cd images-custom
@@ -267,10 +310,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`b113571f3d8e46cd4a28870c3f31447672c075a3cfe0d538fc2ba2c35c75d60e`
+`f6a8c4587c026d82abc53a5a27ec2e76b126fe56719a27a84f4b4eaeb56cd94b`
 
 Sysupgrade SHA256:
-`3a4bf32acc924637b115f4c62002ceef0660687c625bf071f3e6cfd020df5bec`
+`385eb60dfcffd3d97cddf62531a5c681705d36066234e748bef5f89d3d351b68`
 
 ---
 
@@ -303,13 +346,17 @@ Recovery methods are documented on the OpenWrt device page:
 
 ## First boot (custom image)
 
-1. Open `http://192.168.1.250`.
-2. **Set a root password immediately**: System → Administration → Router Password.
+1. Connect the Ethernet port to a LAN port of the main router **before**
+   powering on, so the DHCP client can obtain a lease.
+2. Find the extender in the main router's DHCP lease table by hostname
+   `re350`, then open `http://<leased-address>`.
+   - If no upstream DHCP server answers, the extender uses
+     `192.168.250.1/24` and serves `192.168.250.100–199`; open
+     `http://192.168.250.1`.
+3. **Set a root password immediately**: System → Administration → Router Password.
    The LuCI page reloads after saving; the “No password set!” banner should
    disappear.
-3. Set the correct timezone and hostname (System → System).
-4. DHCP autodetect checks for an upstream DHCP server on `br-lan`. If one
-   answers, BusyBox `udhcpd` stays off; otherwise it starts automatically.
+4. Set the correct timezone and hostname (System → System).
 5. If LuCI becomes slow after boot, disable the 2.4 GHz radio (`radio0`); see
    `KNOWN_ISSUES.md`. There is no firewall/NAT in this image.
 
@@ -317,22 +364,22 @@ Recovery methods are documented on the OpenWrt device page:
 
 ## Mode A — bridged access point (Ethernet uplink)
 
-Use this when the RE350 is connected by Ethernet to the main router.
+Use this when the RE350 is connected by Ethernet to the main router. The LAN is
+a DHCP client by default, so no static address is needed.
 
-1. **Network → Interfaces → LAN → Edit**
-   - Set **Protocol: Static address**.
-   - Use an address in the upstream LAN that is outside the upstream DHCP pool,
-     e.g. `192.168.1.2/24` if the main router is `192.168.1.1`.
-   - Save & Apply.
-2. Connect the RE350 Ethernet port to a LAN port of the main router.
-3. **Network → Wireless**
+1. Connect the RE350 Ethernet port to a LAN port of the main router.
+2. **Network → Wireless**
    - Edit each radio: set **Country Code**, **Channel** and width.
    - Edit the AP interface: set **ESSID**, **Encryption: WPA2-PSK**, and **Key**.
    - Enable the radio/interface and Save & Apply.
-4. Clients connect to the new SSID and receive DHCP from the main router.
+3. Clients connect to the new SSID and receive DHCP from the main router.
+4. The RE350 management address is the lease it received. For a stable address,
+   add a DHCP reservation for hostname `re350` on the main router.
 
-If the main router is also `192.168.1.1`, do not give the RE350 the same address;
-use `192.168.1.2` or a management address in another subnet.
+If the main router has no DHCP server, or the cable is connected after boot, the
+extender uses or falls back to `192.168.250.1/24`. Run
+`/usr/sbin/lan-fallback retry` after the uplink is available to try DHCP again
+without rebooting.
 
 ---
 
@@ -370,45 +417,53 @@ has `wpad-mini`, which supports WPA/WPA2-PSK only.
 
 ---
 
-## DHCP autodetect (custom build)
+## LAN DHCP and fallback (custom build)
 
-The custom source build uses BusyBox `udhcpd` and a one-shot autodetect:
+The custom source build uses netifd's DHCP client on `br-lan`:
 
-- `/usr/sbin/dhcp-autodetect`
-- `/etc/init.d/dhcp-autodetect`
-- `/etc/udhcpd.conf` — pool `192.168.1.100–199`, gateway/DNS `192.168.1.1`
-- `/etc/config/udhcpd` — `enabled` / `autodetect` switches
+- `/etc/config/network` — `lan` uses `proto dhcp`, hostname `re350`.
+- `/usr/sbin/lan-fallback` — waits for an upstream lease and selects fallback.
+- `/etc/udhcpd.conf` — fallback pool `192.168.250.100–199`,
+  gateway `192.168.250.1`, no DNS.
+- `/etc/config/udhcpd` — `enabled` switch for the fallback DHCP server.
 
-At boot it:
+At boot:
 
-1. Stops `udhcpd` so it cannot detect itself.
-2. Sends a DHCP probe on `br-lan` using BusyBox `udhcpc`.
-3. If another DHCP server answers, it leaves `udhcpd` **stopped**.
-4. If no DHCP server answers, it starts `udhcpd`.
+1. `lan-fallback prepare` undoes an automatic fallback from the previous boot,
+   so `lan` tries DHCP again.
+2. netifd runs `udhcpc` on `br-lan`.
+3. `lan-fallback boot` waits up to 30 seconds for a lease. If one appears,
+   `udhcpd` stays off.
+4. If no lease appears, it stops the DHCP client, switches `lan` to
+   `192.168.250.1/24`, and starts `udhcpd`.
+5. The fallback DHCP server and the DHCP client are never active together, so
+   the extender cannot lease an address from itself.
 
-Opt out or force it:
+Commands:
 
 ```sh
-# Disable the local DHCP server entirely
+# Retry DHCP after connecting the uplink (no reboot)
+/usr/sbin/lan-fallback retry
+
+# Disable the fallback DHCP server (the static fallback address still applies)
 uci set udhcpd.lan.enabled='0'
 uci commit udhcpd
 
-# Skip autodetection and always start udhcpd
-uci set udhcpd.lan.autodetect='0'
-uci set udhcpd.lan.enabled='1'
-uci commit udhcpd
-
-# Manual start (the init guard requires this flag)
-UDHCPD_MANUAL=1 /etc/init.d/udhcpd start
+# Check the current state
+ip -4 addr show dev br-lan
+logread | grep lan-fallback
 ```
 
 Caveats:
 
-- Detection runs at boot only. If the main router’s DHCP state changes later,
-  reboot the RE350 or run `/usr/sbin/dhcp-autodetect` again.
-- The upstream DHCP server must be on the same L2/`br-lan`.
-- The local DHCP server is off for a few seconds while probing.
-- Keep only one DHCP server active on the LAN.
+- The DHCP/fallback decision is made once per boot. If the upstream DHCP
+  server appears later, run `lan-fallback retry` or reboot.
+- Fallback mode has no internet and no DNS; it is for management only.
+- Keep only one DHCP server active on the LAN. If another router with DHCP is
+  connected, the extender gets a lease and keeps its own server off.
+- A Keep-settings upgrade from v20 migrates the old baked `192.168.1.250/24`
+  address to DHCP on first boot. A custom static LAN configuration is left
+  untouched.
 
 ## Recovery
 
@@ -469,7 +524,9 @@ To reproduce a custom build:
 
 1. Check out OpenWrt 25.12.6 and select `ramips/mt7621` /
    `DEVICE_tplink_re350-v1` with the package set described above.
-2. Copy the repository's `files/` directory into the source root.
+2. Copy the repository's `files/` directory into the source root. This also
+   installs the local `wifi_schedule.sh` override (overnight-window fix) and the
+   `wifi_schedule` init script that regenerates cron entries at boot.
 3. Apply the custom patches:
    - `patches/0002-*.patch`, `0003-*.patch`, `0004-*.patch` to the LuCI feed
    - `patches/0005-*.patch` to
@@ -485,7 +542,7 @@ To reproduce a custom build:
    cd build/openwrt-src
    make -j"$(nproc)"
    cd ../..
-   scripts/publish-images.sh v20
+   scripts/publish-images.sh v21
    ```
 
 The LED board patch only affects freshly generated configs. Existing overlays
