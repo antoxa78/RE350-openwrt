@@ -215,7 +215,18 @@ v21:
   `udhcpd` stopped and the watchdog PID file was removed.
 - Custom-static guards unit-tested: both `retry` and `boot` log and leave a
   static LAN configuration untouched.
-- Not published yet; v20 remains the public release.
+- `v21-public` (sanitized): built from `examples/wireless.example` (key
+  `CHANGE_ME_WIFI_KEY`); rootfs 2,549,612 B, factory 5,088,284 B, sysupgrade
+  5,112,382 B, initramfs 4,942,084 B.
+  - factory SHA256
+    `f40e137a21073d509b9f548fd6f7ac8e4a85923dd2836d037b9774b0ab21de7e`
+  - sysupgrade SHA256
+    `09d1f7e7886e411fef1a7c9b7a4a08853607cafe61f641c66b003abdd1fe6c9e`
+  - initramfs SHA256
+    `631d2ed24cda387be4ecf863d2b0a1d0129382e4a4d6597d7febd381bd771823`
+- Published as GitHub release `v21-public` (latest); v20-public and
+  v19-public remain as fallbacks. The old v17-public and v18-public releases
+  were removed during the v21 cleanup.
 
 ## v20
 
@@ -271,8 +282,10 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v21** (`v20`, `v19`, `v18`, `v17` and `v11`
-  kept as fallbacks). The public sanitized release is still **`v20-public`**.
+- Current image set: **custom v21** (GitHub releases: `v21-public` latest,
+  `v20-public` and `v19-public` kept as fallbacks). Local `images-custom/`
+  keeps v21; old local binaries were removed. The old `v17-public` and
+  `v18-public` releases were deleted during cleanup.
 
 ## Included in v3 / v4
 

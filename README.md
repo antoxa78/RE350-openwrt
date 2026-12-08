@@ -21,8 +21,8 @@ v18 removes unused `libmbedtls`, `jansson`, `zlib`, `libuclient` and
 default), on top of v16's management OOM protection, uhttpd limits, 2.4 GHz
 channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, and package trims. NTP
 syncs at boot and after reboot; the v12 beacon-timer fix, stable AP netdev
-names, and manual-only mt7603 recovery remain. The sanitized v20 image is
-published as GitHub release `v20-public`; v21 has not been published yet.**
+names, and manual-only mt7603 recovery remain. The sanitized v21 image is
+published as GitHub release `v21-public`; v20 remains the previous release.**
 
 v21 was flashed with **Keep settings** on 2026-12-08. The live LAN moved from
 static `192.168.1.250/24` to DHCP. On the current main router
@@ -242,7 +242,7 @@ scripts/publish-images.sh v21
   release. Build one by copying `examples/wireless.example` over the build
   tree's `files/etc/config/wireless`, rebuilding, copying the artifacts to
   `images-public/` with the `-public` suffix, then restoring the real
-  `files/etc/config/wireless`. The current public release is `v20-public`.
+  `files/etc/config/wireless`. The current public release is `v21-public`.
 
 ## What is included
 
@@ -293,7 +293,7 @@ images/
 screenshots/
   index.html          # visual preview of the minimal LuCI UI
 images-public/        # sanitized public images (placeholder Wi-Fi key)
-  openwrt-25.12.6-custom-v20-public-ramips-mt7621-tplink_re350-v1-*
+  openwrt-25.12.6-custom-v21-public-ramips-mt7621-tplink_re350-v1-*
   VERSION
   sha256sums
 scripts/
