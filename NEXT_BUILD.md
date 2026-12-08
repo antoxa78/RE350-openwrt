@@ -188,29 +188,33 @@ v21:
 
 ### Build results
 
-- Built on 2026-12-08. Sizes: rootfs 2,548,728 B, factory 5,088,284 B,
-  sysupgrade 5,112,382 B, initramfs 4,940,443 B.
+- Built on 2026-12-08. Sizes: rootfs 2,549,500 B, factory 5,088,284 B,
+  sysupgrade 5,112,382 B, initramfs 4,941,792 B.
 - Factory SHA256:
-  `f6a8c4587c026d82abc53a5a27ec2e76b126fe56719a27a84f4b4eaeb56cd94b`
+  `191c0634fd933ef55086a27d89a866f9e8ea3a2e39e0da49d14c0e7666a4b510`
 - Sysupgrade SHA256:
-  `385eb60dfcffd3d97cddf62531a5c681705d36066234e748bef5f89d3d351b68`
+  `42a4890a8563efd0c920e7c92831a1507ebdb2d07be27d251faf75657702585b`
 - Verified in the squashfs: DHCP LAN config, `lan-fallback` init/service,
   `99-lan-dhcp`, boot rc.d links, the patched `wifi_schedule.sh` (executable
   init script, BusyBox-compatible time arithmetic), and no `dhcp-autodetect`
   files.
-- Hardware test (2026-12-08): the published image (`385eb60d…`) was flashed
-  with Keep settings. On the 192.168.31.0/24 main router it received
+- Hardware test (2026-12-08): the final image (`42a4890a…`) was flashed with
+  Keep settings. On the 192.168.31.0/24 main router it received
   `192.168.31.140`, `udhcpd` stayed off, and `re350` resolved to that lease.
-  The restored schedule had `global=0`, so the boot hook logged
-  `entry 'Night' is enabled but the global schedule switch is off` and created
-  no cron entries; setting `global=1` generated the 11:00 start / 01:00
-  next-day `forcestop` pair.
+  The crontab was cleared before flashing; the boot hook regenerated the
+  11:00 start / 01:00 next-day `forcestop` pair (`global=1`). An earlier boot
+  with `global=0` had logged `entry 'Night' is enabled but the global schedule
+  switch is off` and created no entries.
 - Fallback was exercised by switching `br-lan` to `192.168.250.1/24`, starting
   `udhcpd`, and leaving no `udhcpc` client; `lan-fallback retry` restored the
-  DHCP lease and stopped `udhcpd`. A boot that gets no upstream lease enters
-  fallback and does not auto-recover; `lan-fallback retry` or a reboot is
-  required. This was observed when the extender booted before the upstream
-  DHCP server was ready.
+  DHCP lease and stopped `udhcpd`.
+- Watchdog test (2026-12-08): forcing fallback produced
+  `proto=static 192.168.250.1/24`, `udhcpd` running, flag `1`, and a watcher
+  PID. After 61 s the watcher logged `upstream DHCP detected while in
+  fallback; retrying` and returned to `proto=dhcp 192.168.31.140/24`;
+  `udhcpd` stopped and the watchdog PID file was removed.
+- Custom-static guards unit-tested: both `retry` and `boot` log and leave a
+  static LAN configuration untouched.
 - Not published yet; v20 remains the public release.
 
 ## v20

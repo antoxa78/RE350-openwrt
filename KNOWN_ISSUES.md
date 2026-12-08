@@ -405,17 +405,19 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 
 **Known limitations**
 
-- The fallback decision is made once per boot. If the upstream DHCP server
-  appears later, run `/usr/sbin/lan-fallback retry` or reboot.
+- The first fallback decision is made once per boot. While fallback is active,
+  a watchdog probes upstream DHCP once a minute and switches back
+  automatically. Each probe stops `udhcpd` for a few seconds, so clients may
+  need to retry a renewal. Use `/usr/sbin/lan-fallback retry` to probe
+  immediately.
 - The boot wait is 30 seconds. If the extender boots before the main router
   finishes booting, it can enter fallback even though the Ethernet link is
-  connected. Reboot the extender (or run `lan-fallback retry`) after the main
-  router is ready.
-- `lan-fallback retry` assumes the LAN is in DHCP/fallback mode. Do not run it
-  if you intentionally configured a custom static LAN: it resets `lan` to DHCP
-  and removes the static address/gateway/DNS fields.
-- There is no automatic retry after entering fallback; recovery needs
-  `lan-fallback retry` or a reboot.
+  connected. The watchdog recovers within about a minute after the upstream
+  server appears.
+- A custom static LAN is left alone at boot: fallback and the fallback DHCP
+  server are not applied, and `lan-fallback retry` refuses to change it.
+- `lan-fallback retry` in DHCP/fallback mode resets `lan` to DHCP and removes
+  any static address/gateway/DNS fields on the managed interface.
 - During fallback, devices on the upstream L2 can receive `192.168.250.x`
   leases if the upstream router has no DHCP server. This is the same risk as
   the old autodetect design. Keep the extender isolated from a DHCP-less

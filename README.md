@@ -36,8 +36,9 @@ switch generated the 11:00 start and 01:00 next-day stop entries.
 Fallback mode was tested by switching `br-lan` to `192.168.250.1/24` and
 starting `udhcpd` (with no `udhcpc` client); `lan-fallback retry` restored the
 DHCP lease and stopped `udhcpd`. A boot that gets no upstream lease enters
-fallback and stays there until `retry` or a reboot; this can happen when the
-extender boots before the main router is ready.
+fallback; while it is active, a watchdog probes upstream DHCP once a minute and
+returns to DHCP automatically. This matters when the extender boots before the
+main router is ready.
 
 v20 was flashed with **Keep settings** on 2026-12-06 and the live AP ran
 channel 36/VHT80 with `kmod-mt76 ... r7`, no driver errors, and 0% packet loss
@@ -79,7 +80,8 @@ The source-built image adds:
 
 - LAN DHCP client on `br-lan` (`proto dhcp`, hostname `re350`); fallback
   `192.168.250.1/24` and BusyBox `udhcpd` pool `192.168.250.100–199` when no
-  upstream lease is available
+  upstream lease is available; while in fallback, a watchdog probes upstream
+  DHCP once a minute and returns to DHCP automatically
 - No `dnsmasq`/`odhcpd`; DNS comes from the upstream DHCP lease (fallback mode
   has no DNS or internet)
 - `/usr/sbin/lan-fallback` (DHCP/fallback selection and fallback DHCP server)
@@ -112,8 +114,8 @@ images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: rootfs 2,548,728 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
-initramfs 4,940,443 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
+Sizes: rootfs 2,549,500 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
+initramfs 4,941,792 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
 free.
 
 Flash from OpenWrt LuCI. Use **Keep settings unchecked** for a clean install,
@@ -310,10 +312,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`f6a8c4587c026d82abc53a5a27ec2e76b126fe56719a27a84f4b4eaeb56cd94b`
+`191c0634fd933ef55086a27d89a866f9e8ea3a2e39e0da49d14c0e7666a4b510`
 
 Sysupgrade SHA256:
-`385eb60dfcffd3d97cddf62531a5c681705d36066234e748bef5f89d3d351b68`
+`42a4890a8563efd0c920e7c92831a1507ebdb2d07be27d251faf75657702585b`
 
 ---
 
@@ -436,7 +438,10 @@ At boot:
    `udhcpd` stays off.
 4. If no lease appears, it stops the DHCP client, switches `lan` to
    `192.168.250.1/24`, and starts `udhcpd`.
-5. The fallback DHCP server and the DHCP client are never active together, so
+5. While fallback is active, a background watchdog stops `udhcpd` briefly once
+   a minute, sends a DHCP probe, and runs `retry` if an upstream server
+   answers. If the probe fails, it starts `udhcpd` again.
+6. The fallback DHCP server and the DHCP client are never active together, so
    the extender cannot lease an address from itself.
 
 Commands:
@@ -456,11 +461,16 @@ logread | grep lan-fallback
 
 Caveats:
 
-- The DHCP/fallback decision is made once per boot. If the upstream DHCP
-  server appears later, run `lan-fallback retry` or reboot.
+- The first fallback decision is made once per boot, but the watchdog probes
+  upstream DHCP once a minute and returns to DHCP automatically. Use
+  `lan-fallback retry` to probe immediately after connecting the uplink.
+- Each watchdog probe stops the fallback DHCP server for a few seconds; DHCP
+  clients simply retry.
 - Fallback mode has no internet and no DNS; it is for management only.
 - Keep only one DHCP server active on the LAN. If another router with DHCP is
   connected, the extender gets a lease and keeps its own server off.
+- A custom static LAN is left untouched at boot; fallback and the fallback DHCP
+  server are not applied to it, and `lan-fallback retry` refuses to change it.
 - A Keep-settings upgrade from v20 migrates the old baked `192.168.1.250/24`
   address to DHCP on first boot. A custom static LAN configuration is left
   untouched.

@@ -10,22 +10,29 @@
 # internet because there is no upstream router.
 #
 # The fallback decision is made once per boot. A UCI flag records the automatic
-# change so the next boot retries DHCP first. Run "lan-fallback retry" after
-# connecting the uplink to try DHCP again without rebooting.
+# change so the next boot retries DHCP first. While fallback is active, a
+# background watchdog probes for an upstream DHCP server once a minute and
+# switches back automatically when it appears. Run "lan-fallback retry" to
+# probe immediately after connecting the uplink.
 
 TAG="lan-fallback"
 IFACE="br-lan"
 FALLBACK_ADDR="192.168.250.1"
+FALLBACK_PREFIX="${FALLBACK_ADDR%.*}."
 FALLBACK_CIDR="${FALLBACK_ADDR}/24"
+WATCH_PIDFILE="/var/run/lan-fallback-watch.pid"
 
 log() { logger -t "$TAG" "$*"; }
 
 # True when br-lan has an IPv4 address that did not come from the fallback.
+# Reject the whole fallback subnet, not just the router address: a probe or a
+# racing DHCP client must never mistake a lease from our own udhcpd for an
+# upstream lease.
 have_upstream_lease() {
-	ip -4 -o addr show dev "$IFACE" 2>/dev/null | awk -v fb="$FALLBACK_ADDR" '
+	ip -4 -o addr show dev "$IFACE" 2>/dev/null | awk -v fb="$FALLBACK_ADDR" -v fp="$FALLBACK_PREFIX" '
 		$3 == "inet" {
 			split($4, a, "/")
-			if (a[1] != fb && a[1] !~ /^169\.254\./)
+			if (a[1] != fb && index(a[1], fp) != 1 && a[1] !~ /^169\.254\./)
 				found = 1
 		}
 		END { exit(found ? 0 : 1) }
@@ -41,20 +48,37 @@ udhcpd_running() {
 }
 
 stop_udhcpd() {
+	local quiet="$1" i=0
+	udhcpd_running || return 0
+	/etc/init.d/udhcpd stop 2>/dev/null
+	# procd stop is asynchronous. Wait for the old server to disappear before
+	# starting a DHCP client, or the client can lease an address from itself.
+	while udhcpd_running && [ "$i" -lt 5 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
 	if udhcpd_running; then
-		/etc/init.d/udhcpd stop 2>/dev/null
-		log "stopped fallback DHCP server"
+		kill $(pidof udhcpd) 2>/dev/null || true
+		sleep 1
 	fi
+	[ "$quiet" = "quiet" ] || log "stopped fallback DHCP server"
 }
 
 start_udhcpd() {
+	local quiet="$1"
 	[ "$(uci -q get udhcpd.lan.enabled || echo 1)" = "1" ] || {
-		log "fallback DHCP disabled by udhcpd.lan.enabled"
+		[ "$quiet" = "quiet" ] ||
+			log "fallback DHCP disabled by udhcpd.lan.enabled"
 		return 0
 	}
 	if ! udhcpd_running; then
 		UDHCPD_MANUAL=1 /etc/init.d/udhcpd start 2>/dev/null
-		log "started fallback DHCP server"
+		sleep 1
+		if udhcpd_running; then
+			[ "$quiet" = "quiet" ] || log "started fallback DHCP server"
+		else
+			log "failed to start fallback DHCP server"
+		fi
 	fi
 }
 
@@ -97,6 +121,43 @@ wait_for_lease() {
 	return 1
 }
 
+watch_running() {
+	[ -s "$WATCH_PIDFILE" ] || return 1
+	kill -0 "$(cat "$WATCH_PIDFILE" 2>/dev/null)" 2>/dev/null
+}
+
+# Send a real DHCP DISCOVER without applying anything. udhcpd must be stopped
+# first so it cannot answer the probe itself.
+probe_upstream() {
+	command -v udhcpc >/dev/null 2>&1 || return 1
+	udhcpc -n -q -t 2 -T 1 -i "$IFACE" -s /bin/true >/dev/null 2>&1
+}
+
+# While fallback is active, probe for an upstream DHCP server once a minute.
+# The probe stops udhcpd for a few seconds; if a server answers, "retry"
+# restores DHCP, otherwise udhcpd is started again.
+watch_upstream() {
+	while [ "$(uci -q get network.lan.fallback || echo 0)" = "1" ]; do
+		sleep 60
+		[ "$(uci -q get network.lan.fallback || echo 0)" = "1" ] || break
+		stop_udhcpd quiet
+		if probe_upstream; then
+			log "upstream DHCP detected while in fallback; retrying"
+			retry
+		else
+			start_udhcpd quiet
+		fi
+	done
+	rm -f "$WATCH_PIDFILE"
+}
+
+start_watch() {
+	[ "$(uci -q get network.lan.fallback || echo 0)" = "1" ] || return 0
+	watch_running && return 0
+	watch_upstream &
+	echo $! > "$WATCH_PIDFILE"
+}
+
 apply_fallback() {
 	# The DHCP client must be stopped before udhcpd starts on the same bridge,
 	# otherwise netifd's udhcpc would obtain a lease from our own server.
@@ -123,9 +184,17 @@ apply_fallback() {
 	fi
 
 	start_udhcpd
+	start_watch
 }
 
 boot() {
+	# A manually configured static LAN is not managed by DHCP/fallback.
+	if [ "$(uci -q get network.lan.fallback || echo 0)" != "1" ] &&
+	   [ "$(uci -q get network.lan.proto)" != "dhcp" ]; then
+		log "lan is not a DHCP client; fallback not applicable"
+		return 0
+	fi
+
 	# udhcpc starts with the network interface. Wait for its lease directly;
 	# network_is_up is not reliable while netifd is still finishing setup.
 	if wait_for_lease; then
@@ -139,6 +208,13 @@ boot() {
 retry() {
 	# Try DHCP again after the uplink was connected or the main router was
 	# powered on. Safe to run while fallback DHCP is active.
+	local flag proto
+	flag="$(uci -q get network.lan.fallback || echo 0)"
+	proto="$(uci -q get network.lan.proto)"
+	if [ "$flag" != "1" ] && [ "$proto" != "dhcp" ]; then
+		log "lan is not managed by fallback; leaving static config unchanged"
+		return 0
+	fi
 	stop_udhcpd
 	clear_fallback_uci
 	ifdown lan 2>/dev/null
@@ -151,6 +227,10 @@ retry() {
 }
 
 stop() {
+	if watch_running; then
+		kill "$(cat "$WATCH_PIDFILE" 2>/dev/null)" 2>/dev/null || true
+		rm -f "$WATCH_PIDFILE"
+	fi
 	stop_udhcpd
 }
 
