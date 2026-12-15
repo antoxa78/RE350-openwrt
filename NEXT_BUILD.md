@@ -140,6 +140,40 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
   initramfs 4,938,966 B.
 
+## v25 (flashed 2026-12-15; Wi-Fi Schedule polish + sanitized public release)
+
+- `files/www/luci-static/resources/view/wifischedule/wifischedule.js`: polished
+  the Wi-Fi Schedule page with clearer titles/labels and section help text,
+  equal-size colored manual-action buttons (`120×28`), both event checkboxes on
+  the same row with matching vertical alignment, group separators, an Event
+  name placeholder, accessible delete-button labels, and Delete buttons at the
+  bottom-left of each event group aligned under the input column (`x=205`).
+- Bumped `files/etc/re350-version` to `v25`.
+- Local real-key image built and published as `images-custom/*-custom-v25-*`:
+  rootfs 2,552,768 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
+  initramfs 4,944,918 B.
+  - factory SHA256 `16bca94c00c287a99603bd94d9e6f848e86280d66cd0f1c322aab28286cb4a92`
+  - sysupgrade SHA256 `0493c681a61fe3e1d3fae38c3f42e3d4fdaa9491de95eab17352fbff1f724c64`
+  - initramfs SHA256 `b020ca6eba099822c48bd2c64602896e25daca147c5cfbbcd24fdadfd264e9d0`
+- Sanitized public image built from `examples/wireless.example` (key
+  `CHANGE_ME_WIFI_KEY`), with the real key verified absent from the extracted
+  rootfs and empty dropbear/shadow checks passing, published to
+  `images-public/*-custom-v25-public-*`, and released on GitHub as
+  `v25-public`: public rootfs 2,552,732 B; factory 5,088,284 B; sysupgrade
+  5,112,382 B; initramfs 4,944,775 B.
+  - factory SHA256 `2cca7f78fd6fb29b35b00601e3671689c01271d57a85330b9c448fe3053cc9c7`
+  - sysupgrade SHA256 `39c0d505945d36a14d4bb493e6229d5dc14cb179d5eafec651ab8537879add24`
+  - initramfs SHA256 `d61573038ce6e2f151ad0b2c084b0b928d201d59b3161456d808dd8118f9ae90`
+- Flashed to the extender with `scripts/flash-ssh.sh --keep-settings`; the
+  helper waited for a new boot ID and reported `custom build v25`. Live
+  verification: `/etc/re350-version` is `v25`; LuCI footer shows
+  `Custom build v25` and the JS asset URL ends in `-v25`; page renders with no
+  console errors, equal `120×28` manual buttons, both event checkboxes at the
+  same y-coordinate, Delete buttons at `x=205`, and section separators; NTP is
+  running with the four pool servers; Night/Weekend cron entries, radio0
+  disabled, and 5 GHz channel 36/VHT80 remain preserved; no mt76 dmesg errors.
+- Published GitHub release `v25-public`.
+
 ## v24 (flashed 2026-12-15; NTP fallback + sanitized public release)
 
 - `files/etc/uci-defaults/99-time-ntp` now adds the four standard OpenWrt pool
@@ -393,11 +427,11 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v24** (GitHub releases: `v24-public` latest,
-  with `v21-public`, `v20-public` and `v19-public` kept as fallbacks). Local
-  `images-custom/` keeps v19-v24; `images-public/` keeps sanitized public
-  artifacts. The old `v17-public` and `v18-public` releases were deleted
-  during cleanup.
+- Current image set: **custom v25** (GitHub releases: `v25-public` latest,
+  with `v24-public`, `v21-public`, `v20-public` and `v19-public` kept as
+  fallbacks). Local `images-custom/` keeps v19-v25; `images-public/` keeps
+  sanitized public artifacts. The old `v17-public` and `v18-public` releases
+  were deleted during cleanup.
 
 ## Included in v3 / v4
 

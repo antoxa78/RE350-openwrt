@@ -1,9 +1,10 @@
 # TP-Link RE350 v1.0 — OpenWrt 25.12.6 minimal LuCI
 
-Status: **custom source build v24 is flashed on the local router (2026-12-15,
-Keep settings). v24 carries the v23 LuCI cache/version fixes, v22 driver/NTP/UI
-fixes, and an NTP fallback for preserved configs with no server list; the
-sanitized public release is published as `v24-public`.**
+Status: **custom source build v25 is flashed on the local router (2026-12-15,
+Keep settings). v25 carries the v24 NTP/driver/cache fixes plus a polished
+Wi-Fi Schedule page (clearer sections/help text, equal-size action buttons,
+same-row force checkbox, group separators, and bottom-left delete buttons under
+the input column); the sanitized public release is published as `v25-public`.**
 
 v21 changes the LAN from the fixed `192.168.1.250/24` address to a DHCP client on `br-lan`
 (hostname `re350`). With an Ethernet uplink, the extender receives an address,
@@ -26,7 +27,7 @@ default), on top of v16's management OOM protection, uhttpd limits, 2.4 GHz
 channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, and package trims. NTP
 syncs at boot and after reboot; the v12 beacon-timer fix, stable AP netdev
 names, and manual-only mt7603 recovery remain. The sanitized image for this
-release is published as GitHub release `v24-public`.**
+release is published as GitHub release `v25-public`.**
 
 v21 was flashed with **Keep settings** on 2026-12-08. The live LAN moved from
 static `192.168.1.250/24` to DHCP. On the current main router
@@ -51,7 +52,7 @@ stock 25.12.6 mt76 patch set.
 
 This project currently starts with the **minimal LuCI image: `luci-base` +
 `luci-mod-network` + `luci-mod-system`, with NO `luci-mod-status` module.** That is
-the only image in `images/` right now. The current v24 source build in
+the only image in `images/` right now. The current v25 source build in
 `images-custom/` omits `luci-mod-status` to save memory; use SSH `logread` for
 system/kernel logs. Both are size-optimized OpenWrt images for the
 TP-Link RE350 v1.0 (`tplink_re350-v1`, MT7621A, 8 MB flash, 64 MB RAM), intended as
@@ -60,7 +61,7 @@ a **bridged AP** or **same-subnet Wi-Fi repeater**.
 ## Normal ImageBuilder image summary (`images/`)
 
 The table below describes the normal ImageBuilder image in `images/`, not the
-custom source build. The custom v24 sizes are in the next section.
+custom source build. The custom v25 sizes are in the next section.
 
 | Item | Value |
 |---|---|
@@ -106,27 +107,27 @@ The source-built image adds:
 - v19 lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`; the serial
   `askfirst` is the designated OOM victim
 
-Images (OpenWrt 25.12.6, custom build v24; v23, v22, v21, v20 and v19 sets are
-kept as fallbacks):
+Images (OpenWrt 25.12.6, custom build v25; v24, v23, v22, v21, v20 and v19 sets
+are kept as fallbacks):
 
 ```text
-images-custom/openwrt-25.12.6-custom-v24-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
-images-custom/openwrt-25.12.6-custom-v24-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
-images-custom/openwrt-25.12.6-custom-v24-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
-images-custom/openwrt-25.12.6-custom-v24-ramips-mt7621-tplink_re350-v1.manifest
+images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1.manifest
 images-custom/VERSION
 images-custom/sha256sums
 ```
 
-Sizes: rootfs 2,551,988 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
-initramfs 4,944,697 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
+Sizes: rootfs 2,552,768 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
+initramfs 4,944,918 B. The 6,160,384-byte OEM slot leaves ~1,023–1,047 KiB
 free.
 
 Flash from OpenWrt LuCI. Use **Keep settings unchecked** for a clean install,
 or **checked** to preserve an existing overlay (for example, a device with
 `radio0` disabled and 5 GHz channel 36):
 
-`images-custom/openwrt-25.12.6-custom-v24-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
+`images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin`
 
 **Important update notes**
 
@@ -150,6 +151,10 @@ or **checked** to preserve an existing overlay (for example, a device with
   when a preserved `system.ntp` section has none, and `sysntpd` falls back to
   those servers if neither UCI nor DHCP provides any. This keeps `ntpd` running
   after Keep-settings upgrades without overwriting an existing server list.
+- v25 polishes the Wi-Fi Schedule page: clearer section descriptions/labels,
+  equal-size colored manual-action buttons, both event checkboxes on one row,
+  group separators, an Event name placeholder, accessible delete labels, and
+  bottom-left Delete buttons aligned under each event's input column.
 - v20 bakes 5 GHz channel 36/VHT80 and adds the nine mt76 TX/power-save
   backports (`kmod-mt76` r7). A Keep-settings upgrade keeps the live channel
   and `radio0` state; set `wireless.radio1.channel=36` and
@@ -214,7 +219,7 @@ Image filenames include the OpenWrt version and a custom build number. Publish
 a later build with:
 
 ```sh
-scripts/publish-images.sh v24
+scripts/publish-images.sh v25
 ```
 
 ## Credentials and publishing
@@ -252,7 +257,7 @@ scripts/publish-images.sh v24
   release. Build one by copying `examples/wireless.example` over the build
   tree's `files/etc/config/wireless`, rebuilding, copying the artifacts to
   `images-public/` with the `-public` suffix, then restoring the real
-  `files/etc/config/wireless`. The current public release is `v24-public`.
+  `files/etc/config/wireless`. The current public release is `v25-public`.
 
 ## What is included
 
@@ -303,7 +308,7 @@ images/
 screenshots/
   index.html          # visual preview of the minimal LuCI UI
 images-public/        # sanitized public images (placeholder Wi-Fi key)
-  openwrt-25.12.6-custom-v24-public-ramips-mt7621-tplink_re350-v1-*
+  openwrt-25.12.6-custom-v25-public-ramips-mt7621-tplink_re350-v1-*
   VERSION
   sha256sums
 scripts/
@@ -314,7 +319,7 @@ scripts/
   recover-tftp.sh
 ```
 
-Verify the custom v24 images before flashing:
+Verify the custom v25 images before flashing:
 
 ```sh
 cd images-custom
@@ -322,10 +327,10 @@ sha256sum -c sha256sums
 ```
 
 Factory SHA256:
-`3f324f56e1c59a966b724a8638eb4e42cef1ffb7d5a1811ecd9e45acfa0b6213`
+`16bca94c00c287a99603bd94d9e6f848e86280d66cd0f1c322aab28286cb4a92`
 
 Sysupgrade SHA256:
-`363ec35532903e0ad4bfa7017a092f21f75421575e699bdf899a8dfc737b6315`
+`0493c681a61fe3e1d3fae38c3f42e3d4fdaa9491de95eab17352fbff1f724c64`
 
 ---
 
@@ -563,13 +568,13 @@ To reproduce a custom build:
      `package/kernel/mt76/patches/`, then set `PKG_RELEASE:=9` in
      `package/kernel/mt76/Makefile`
 4. Build and republish as the next release version (do not reuse an existing
-   release; `v21` is the r7 release and `v24` is the current build):
+   release; `v21` is the r7 release and `v25` is the current build):
 
    ```sh
    cd build/openwrt-src
    make -j"$(nproc)"
    cd ../..
-   scripts/publish-images.sh v24
+   scripts/publish-images.sh v25
    ```
 
 The LED board patch only affects freshly generated configs. Existing overlays

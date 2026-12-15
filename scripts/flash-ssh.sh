@@ -24,7 +24,7 @@
 #                         (default: 192.168.250.1 re350; v21 uses DHCP, so add
 #                         the new lease or use the hostname if the main router
 #                         resolves it)
-#   RE350_IMAGE           sysupgrade image (default: current v24 image)
+#   RE350_IMAGE           sysupgrade image (default: current v25 image)
 #   RE350_PASSWORD        root password (required)
 #   RE350_KNOWN_HOSTS     known_hosts file to use (default: temporary file)
 #   RE350_REBOOT_TIMEOUT  seconds to wait after reboot (default 300)
@@ -37,7 +37,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="${RE350_HOST:-re350}"
 REBOOT_HOSTS="${RE350_REBOOT_HOST:-192.168.250.1 re350}"
-IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v24-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
+IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
 CHECK_ONLY=0
 ASSUME_YES="${RE350_ASSUME_YES:-0}"
 FORCE="${RE350_FORCE:-0}"
