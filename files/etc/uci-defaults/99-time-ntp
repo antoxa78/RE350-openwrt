@@ -9,5 +9,15 @@ uci -q get system.ntp >/dev/null || exit 0
 uci set system.ntp.enabled='1'
 uci set system.ntp.enable_server='0'
 uci set system.ntp.use_dhcp='1'
+
+# Keep the client usable if the upstream DHCP server does not provide NTP
+# servers. Do not overwrite an administrator's existing server list.
+if [ -z "$(uci -q get system.ntp.server)" ]; then
+	uci add_list system.ntp.server='0.openwrt.pool.ntp.org'
+	uci add_list system.ntp.server='1.openwrt.pool.ntp.org'
+	uci add_list system.ntp.server='2.openwrt.pool.ntp.org'
+	uci add_list system.ntp.server='3.openwrt.pool.ntp.org'
+fi
+
 uci commit system
 exit 0

@@ -336,6 +336,28 @@ RPC call to uci/get failed with ubus code 4: Resource not found
 - v21 also fixes the time-window calculation for schedules that span midnight
   (for example 10:00–01:00). The stock code only checked the evening part and
   could disable Wi-Fi on a reboot between midnight and the stop time.
+- **Wrong weekday/clock with the schedule enabled.** netifd replaces
+  `/tmp/resolv.conf.d/resolv.conf.auto` via rename after DHCP, so the jailed
+  `ntpd` kept a bind mount of the old, deleted inode (empty DNS). Its pool
+  hostnames never resolved, the clock stayed at the `sysfixtime` timestamp and
+  the weekday was wrong; saving the Wi-Fi Schedule then applied the schedule
+  for the wrong day and shut Wi-Fi down (for example unchecking a day that was
+  "unrelated" to the real current day but was the device's believed current
+  day). The local `/etc/init.d/sysntpd` override restarts ntpd on reload so it
+  rebinds the current `resolv.conf` after DHCP/DNS changes. Keep `START=98`
+  and `USE_PROCD=1` within the first 10 lines of that override: rpcd's `rc`
+  plugin scans only that header, so a longer comment block makes
+  `ubus call rc list` report `sysntpd` as disabled and the LuCI "Enable NTP
+  client" checkbox appear unchecked even while ntpd runs. Verify with `date`,
+  `ubus call rc list '{"name":"sysntpd"}'`, and
+  `cat /proc/$(pidof ntpd | awk '{print $1}')/mountinfo | grep resolv.conf`
+  (the path must not contain `//deleted`).
+- **NTP can be enabled without a running client after Keep settings.** An older
+  preserved `system.ntp` section may contain no `server` list, and some DHCP
+  servers do not advertise NTP servers. In that case `sysntpd` has no instance.
+  The source fallback now uses the four standard OpenWrt pool servers; on an
+  existing device, verify `uci get system.ntp.server` and restart
+  `/etc/init.d/sysntpd` if the list is absent.
 
 ## 11. Harmless boot-time `iw`/PCIe messages
 

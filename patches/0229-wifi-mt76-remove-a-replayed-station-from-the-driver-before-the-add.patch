@@ -1,0 +1,192 @@
+From 0241c2bd3923f7b4cce9edf2ba2672ee57307c10 Mon Sep 17 00:00:00 2001
+From: Felix Fietkau <nbd@nbd.name>
+Date: Fri, 20 Nov 2026 18:44:42 +0100
+Subject: [PATCH] wifi: mt76: remove a replayed station from the driver before
+ the add
+
+A write to the mac80211 debugfs file "reset" leaves the stations of
+every interface other than a managed one in place.
+ieee80211_reconfig() then adds them again on their old drv_priv, and
+the sta_add of most drivers allocates a new WLAN index for them. The
+old index leaks, and its dev->wcid[] entry still points at the station
+after the station is freed.
+
+Treat the replay of a station that the driver still holds as a removal
+followed by a fresh add. The driver holds a station whose sta flag is
+set or whose wcid is published, since a new station has a zeroed
+drv_priv. Unpublish the wcid for an RCU grace period first, as for a
+station that mac80211 destroys. The station keeps its count, since
+mac80211 removes it through the driver later, also if the add fails.
+mt76x0 and mt76x2 opt out, since their sta_add restores a replayed
+station.
+
+Fixes: c8846e101502 ("mt76: add driver for MT7603E and MT7628/7688")
+Link: https://patch.msgid.link/20261120174459.1657382-3-nbd@nbd.name
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+
+[Backport note: MT_DRV_KEEP_REPLAYED_STA uses the next free flag bit
+(BIT(7)) because the 6.12 base does not define MT_DRV_HW_PS_BUFFERING.]
+---
+ mac80211.c   | 58 ++++++++++++++++++++++++++++++++++++++--------------
+ mt76.h       |  1 +
+ mt76x0/pci.c |  3 ++-
+ mt76x0/usb.c |  3 ++-
+ mt76x2/pci.c |  3 ++-
+ mt76x2/usb.c |  3 ++-
+ 6 files changed, 52 insertions(+), 19 deletions(-)
+
+diff --git a/mac80211.c b/mac80211.c
+index 981e619d..3e6b39b3 100644
+--- a/mac80211.c
++++ b/mac80211.c
+@@ -1580,6 +1580,42 @@ void mt76_rx_poll_complete(struct mt76_dev *dev, enum mt76_rxq_id q,
+ }
+ EXPORT_SYMBOL_GPL(mt76_rx_poll_complete);
+ 
++static void
++mt76_sta_teardown(struct mt76_phy *phy, struct ieee80211_vif *vif,
++		  struct ieee80211_sta *sta)
++{
++	struct mt76_dev *dev = phy->dev;
++	struct mt76_wcid *wcid = (struct mt76_wcid *)sta->drv_priv;
++	int i, idx = wcid->idx;
++
++	for (i = 0; i < ARRAY_SIZE(wcid->aggr); i++)
++		mt76_rx_aggr_stop(dev, wcid, i);
++
++	if (dev->drv->sta_remove)
++		dev->drv->sta_remove(dev, vif, sta);
++
++	mt76_wcid_cleanup(dev, wcid);
++
++	mt76_wcid_mask_clear(dev->wcid_mask, idx);
++}
++
++static void
++mt76_sta_replay_drop(struct mt76_phy *phy, struct ieee80211_vif *vif,
++		     struct ieee80211_sta *sta)
++{
++	struct mt76_wcid *wcid = (struct mt76_wcid *)sta->drv_priv;
++	struct mt76_dev *dev = phy->dev;
++
++	spin_lock_bh(&dev->status_lock);
++	if (rcu_access_pointer(dev->wcid[wcid->idx]) == wcid)
++		rcu_assign_pointer(dev->wcid[wcid->idx], NULL);
++	spin_unlock_bh(&dev->status_lock);
++	synchronize_net();
++
++	mt76_sta_teardown(phy, vif, sta);
++	wcid->sta = 0;
++}
++
+ static int
+ mt76_sta_add(struct mt76_phy *phy, struct ieee80211_vif *vif,
+ 	     struct ieee80211_sta *sta)
+@@ -1723,8 +1759,12 @@ mt76_sta_add(struct mt76_phy *phy, struct ieee80211_vif *vif,
+ 
+ 	mutex_lock(&dev->mutex);
+ 
+-	/* drv_priv of a new station is zeroed, so only a replay has it set */
+-	registered = wcid->sta;
++	published = rcu_dereference_protected(dev->wcid[wcid->idx],
++					      lockdep_is_held(&dev->mutex));
++	registered = wcid->sta || published == wcid;
++	if (registered && !(dev->drv->drv_flags & MT_DRV_KEEP_REPLAYED_STA))
++		mt76_sta_replay_drop(phy, vif, sta);
++
+ 	ret = dev->drv->sta_add(dev, vif, sta);
+ 	if (ret)
+ 		goto out;
+@@ -1762,19 +1802,7 @@ out:
+ void __mt76_sta_remove(struct mt76_phy *phy, struct ieee80211_vif *vif,
+ 		       struct ieee80211_sta *sta)
+ {
+-	struct mt76_dev *dev = phy->dev;
+-	struct mt76_wcid *wcid = (struct mt76_wcid *)sta->drv_priv;
+-	int i, idx = wcid->idx;
+-
+-	for (i = 0; i < ARRAY_SIZE(wcid->aggr); i++)
+-		mt76_rx_aggr_stop(dev, wcid, i);
+-
+-	if (dev->drv->sta_remove)
+-		dev->drv->sta_remove(dev, vif, sta);
+-
+-	mt76_wcid_cleanup(dev, wcid);
+-
+-	mt76_wcid_mask_clear(dev->wcid_mask, idx);
++	mt76_sta_teardown(phy, vif, sta);
+ 	phy->num_sta--;
+ }
+ EXPORT_SYMBOL_GPL(__mt76_sta_remove);
+diff --git a/mt76.h b/mt76.h
+index 52d409b8..986f45a0 100644
+--- a/mt76.h
++++ b/mt76.h
+@@ -551,4 +551,5 @@ struct mt76_hw_cap {
+ #define MT_DRV_AMSDU_OFFLOAD		BIT(5)
+ #define MT_DRV_IGNORE_TXS_FAILED	BIT(6)
++#define MT_DRV_KEEP_REPLAYED_STA	BIT(7)
+ 
+ struct mt76_driver_ops {
+ 
+ struct mt76_driver_ops {
+ 	u32 drv_flags;
+diff --git a/mt76x0/pci.c b/mt76x0/pci.c
+index 3c494852..49ff52fe 100644
+--- a/mt76x0/pci.c
++++ b/mt76x0/pci.c
+@@ -158,7 +158,8 @@ mt76x0e_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ 		.txwi_size = sizeof(struct mt76x02_txwi),
+ 		.drv_flags = MT_DRV_TX_ALIGNED4_SKBS |
+ 			     MT_DRV_SW_RX_AIRTIME |
+-			     MT_DRV_IGNORE_TXS_FAILED,
++			     MT_DRV_IGNORE_TXS_FAILED |
++			     MT_DRV_KEEP_REPLAYED_STA,
+ 		.survey_flags = SURVEY_INFO_TIME_TX,
+ 		.update_survey = mt76x02_update_channel,
+ 		.set_channel = mt76x0_set_channel,
+diff --git a/mt76x0/usb.c b/mt76x0/usb.c
+index 2acce121..f51a7e0d 100644
+--- a/mt76x0/usb.c
++++ b/mt76x0/usb.c
+@@ -215,7 +215,8 @@ static int mt76x0u_probe(struct usb_interface *usb_intf,
+ {
+ 	static const struct mt76_driver_ops drv_ops = {
+ 		.drv_flags = MT_DRV_SW_RX_AIRTIME |
+-			     MT_DRV_IGNORE_TXS_FAILED,
++			     MT_DRV_IGNORE_TXS_FAILED |
++			     MT_DRV_KEEP_REPLAYED_STA,
+ 		.survey_flags = SURVEY_INFO_TIME_TX,
+ 		.update_survey = mt76x02_update_channel,
+ 		.set_channel = mt76x0_set_channel,
+diff --git a/mt76x2/pci.c b/mt76x2/pci.c
+index 491a3292..6df9f511 100644
+--- a/mt76x2/pci.c
++++ b/mt76x2/pci.c
+@@ -23,7 +23,8 @@ mt76x2e_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ 		.txwi_size = sizeof(struct mt76x02_txwi),
+ 		.drv_flags = MT_DRV_TX_ALIGNED4_SKBS |
+ 			     MT_DRV_SW_RX_AIRTIME |
+-			     MT_DRV_IGNORE_TXS_FAILED,
++			     MT_DRV_IGNORE_TXS_FAILED |
++			     MT_DRV_KEEP_REPLAYED_STA,
+ 		.survey_flags = SURVEY_INFO_TIME_TX,
+ 		.update_survey = mt76x02_update_channel,
+ 		.set_channel = mt76x2e_set_channel,
+diff --git a/mt76x2/usb.c b/mt76x2/usb.c
+index 3e53b357..f2d4db5d 100644
+--- a/mt76x2/usb.c
++++ b/mt76x2/usb.c
+@@ -58,7 +58,8 @@ static int mt76x2u_probe(struct usb_interface *intf,
+ {
+ 	static const struct mt76_driver_ops drv_ops = {
+ 		.drv_flags = MT_DRV_SW_RX_AIRTIME |
+-			     MT_DRV_IGNORE_TXS_FAILED,
++			     MT_DRV_IGNORE_TXS_FAILED |
++			     MT_DRV_KEEP_REPLAYED_STA,
+ 		.survey_flags = SURVEY_INFO_TIME_TX,
+ 		.update_survey = mt76x02_update_channel,
+ 		.set_channel = mt76x2u_set_channel,
+-- 
+2.43.0
+

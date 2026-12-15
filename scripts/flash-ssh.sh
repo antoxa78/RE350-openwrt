@@ -24,7 +24,7 @@
 #                         (default: 192.168.250.1 re350; v21 uses DHCP, so add
 #                         the new lease or use the hostname if the main router
 #                         resolves it)
-#   RE350_IMAGE           sysupgrade image (default: current v21 image)
+#   RE350_IMAGE           sysupgrade image (default: current v24 image)
 #   RE350_PASSWORD        root password (required)
 #   RE350_KNOWN_HOSTS     known_hosts file to use (default: temporary file)
 #   RE350_REBOOT_TIMEOUT  seconds to wait after reboot (default 300)
@@ -37,7 +37,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="${RE350_HOST:-re350}"
 REBOOT_HOSTS="${RE350_REBOOT_HOST:-192.168.250.1 re350}"
-IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v21-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
+IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v24-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin}"
 CHECK_ONLY=0
 ASSUME_YES="${RE350_ASSUME_YES:-0}"
 FORCE="${RE350_FORCE:-0}"
@@ -141,6 +141,8 @@ if [ "$ASSUME_YES" != 1 ]; then
   esac
 fi
 
+OLD_BOOT_ID="$(run_ssh "root@$HOST" 'cat /proc/sys/kernel/random/boot_id')"
+
 echo "== sysupgrade $SYSUPGRADE_FLAGS =="
 run_ssh "root@$HOST" "sysupgrade $SYSUPGRADE_FLAGS /tmp/firmware.bin" || true
 
@@ -157,10 +159,17 @@ deadline=$((SECONDS + ${RE350_REBOOT_TIMEOUT:-300}))
 while [ "$SECONDS" -lt "$deadline" ]; do
   for h in "${HOSTS[@]}"; do
     if curl -s -o /dev/null --max-time 2 --noproxy '*' "http://$h/"; then
-      # Confirm this is the RE350, not a stale/other device on the same address.
+      # Confirm this is the RE350, not a stale/other device on the same address,
+      # and require a new boot so we do not accept the pre-upgrade system.
       board="$(run_ssh "root@$h" 'cat /tmp/sysinfo/board_name 2>/dev/null || true' 2>/dev/null || true)"
-      if [ "$board" = "tplink,re350-v1" ]; then
-        echo "device is back at $h"
+      boot_id="$(run_ssh "root@$h" 'cat /proc/sys/kernel/random/boot_id 2>/dev/null || true' 2>/dev/null || true)"
+      if [ "$board" = "tplink,re350-v1" ] && [ -n "$boot_id" ] && [ "$boot_id" != "$OLD_BOOT_ID" ]; then
+        version="$(run_ssh "root@$h" 'cat /etc/re350-version 2>/dev/null || true' 2>/dev/null || true)"
+        if [ -n "$version" ]; then
+          echo "device is back at $h (custom build $version)"
+        else
+          echo "device is back at $h"
+        fi
         exit 0
       fi
     fi

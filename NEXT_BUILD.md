@@ -140,7 +140,118 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
   initramfs 4,938,966 B.
 
-## v21 (current)
+## v24 (flashed 2026-12-15; NTP fallback + sanitized public release)
+
+- `files/etc/uci-defaults/99-time-ntp` now adds the four standard OpenWrt pool
+  servers on clean setup only when `system.ntp.server` is empty, preserving any
+  administrator-provided list.
+- `files/etc/init.d/sysntpd` falls back to those four pool servers when neither
+  UCI nor the upstream DHCP lease provides NTP servers, so a preserved
+  Keep-settings config with an empty server list still starts `ntpd`.
+- Bumped `files/etc/re350-version` to `v24`; the LuCI footer and versioned JS
+  asset URL now identify the new image.
+- Local real-key image built and published as `images-custom/*-custom-v24-*`:
+  rootfs 2,551,988 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
+  initramfs 4,944,697 B.
+  - factory SHA256 `3f324f56e1c59a966b724a8638eb4e42cef1ffb7d5a1811ecd9e45acfa0b6213`
+  - sysupgrade SHA256 `363ec35532903e0ad4bfa7017a092f21f75421575e699bdf899a8dfc737b6315`
+  - initramfs SHA256 `2b2f552df0a60bf8bb5ea79e9dba1741324e5f670ffc9b65840999ab8fa86cea`
+- Sanitized public image built from `examples/wireless.example` (key
+  `CHANGE_ME_WIFI_KEY`), with the real key verified absent from the extracted
+  rootfs, published to `images-public/*-custom-v24-public-*`, and released on
+  GitHub as `v24-public`: public rootfs 2,551,944 B; factory 5,088,284 B;
+  sysupgrade 5,112,382 B; initramfs 4,945,470 B.
+  - factory SHA256 `62e9e44feb0409041f56ac071e294b6af387cb4fd8f54c70d24204ca1834a16c`
+  - sysupgrade SHA256 `00cbc495475dcbe1b0e84b3fb8bdfe0c304574b96464701c5c577f4f656646e7`
+  - initramfs SHA256 `684e60b5d3a3f1e6c59b81ca1b0f94508bedea3a515214c675979a3d831711ec`
+- First Keep-settings flash attempt reached `Commencing upgrade` but the
+  router came back on v23; the flash helper had accepted the still-old system
+  before reboot. A retry of the same SHA256-verified image with a wait for a
+  fresh boot succeeded. `scripts/flash-ssh.sh` now compares
+  `/proc/sys/kernel/random/boot_id` before/after and prints the installed
+  `/etc/re350-version`.
+- Live v24 verified after the retry: `/etc/re350-version` is `v24`; LuCI
+  footer shows `Custom build v24` and the JS asset URL ends in `-v24`; NTP is
+  enabled, running, and its fallback to the four pool servers was tested with
+  the UCI server list cleared and then restored; Night/Weekend cron entries,
+  general/global schedule settings, disabled radio0, and 5 GHz channel
+  36/VHT80 are preserved; no mt76 errors in dmesg.
+
+## v23 (flashed 2026-12-15; LuCI cache/version fixes)
+
+- Added `files/etc/re350-version` (`v23`), a LuCI header override that appends
+  the custom version to the `luci.js` resource URL, and a Bootstrap footer
+  override that displays `Custom build v23`.
+- Verified on the live router that the fixed Wi-Fi Schedule layout loads through
+  the versioned asset URL with no browser console errors; the footer displays
+  the custom version.
+- Built and published as `images-custom/*-custom-v23-*`, then flashed with
+  `scripts/flash-ssh.sh --keep-settings`. The router returned successfully,
+  retained the Night/Weekend schedules and the disabled 2.4 GHz AP, and the
+  5 GHz AP remained active on channel 36/VHT80.
+- Post-flash testing found that the preserved `/etc/config/system` had NTP
+  enabled but no static servers, while the upstream DHCP lease advertised no
+  NTP server. As a result, `sysntpd` reported enabled but had no running
+  instance. The live config was repaired with the four standard OpenWrt pool
+  servers and verified running. The follow-up source changes for this issue
+  are included in v24.
+
+## v22 (flashed 2026-12-14; post-v21 fixes)
+
+- `files/etc/init.d/sysntpd`: restart ntpd on reload so the jailed process
+  rebinds the current `/tmp/resolv.conf.d/resolv.conf.auto` after DHCP/DNS
+  changes. Fixes the stale clock/wrong-weekday problem that made Wi-Fi
+  Schedule apply the wrong day and shut Wi-Fi down. Keep `START=98` and
+  `USE_PROCD=1` in the first 10 lines of the script: `rpcd`'s `rc` plugin reads
+  only that header for `ubus call rc list`, which is what the LuCI NTP checkbox
+  uses to display/save its state.
+- `files/www/luci-static/resources/view/wifischedule/wifischedule.js`: align the
+  "New event" input/Add button with the Day(s) of Week / time value column and
+  place "Force disabling wifi even if stations associated" next to Enable mode.
+  Keep a `data-field` wrapper bound to the option instance when moving the
+  checkbox; otherwise LuCI's `isActive()` treats it as hidden and removes the
+  option on save.
+- Added targeted mt76 backports `patches/0211-*` through `patches/0230-*`,
+  copied into the build tree with `kmod-mt76` bumped to `r9`:
+  - `0211` restart mt76x02 `mac_work` after channel change
+  - `0212`–`0214` mt7603 PSE reset tracking, watchdog timeout trigger, dead
+    broadcast recovery
+  - `0215`–`0219` mt7603 U-APSD/PS buffering and loopback fixes
+  - `0220`–`0221` mt76x02 watchdog station retention and group-key PN sync
+  - `0222`–`0224` mt76x02 group-wcid handling, RX padding validation, QoS
+    control parsing
+  - `0225`–`0228` mt7603 MCU response validation, TXS OOB read, RX header-gap
+    guard, global station WCID initialization
+  - `0229` (`0241c2bd`) remove a replayed station from the driver before the
+    add, opting mt76x0/mt76x2 into keeping replayed WCIDs
+  - `0230` (`331cd72f`) keep an unpublished WCID off the TX and poll lists
+- Deferred `55797bf6` and `d5d79625` (group-addressed RX PN checks for
+  mt76x02/mt7603): they depend on the larger upstream RX PN rework
+  (`59b149d2`, `aa7fc239`, `3c17c4d9`, `f79265b4`, `cdb5300c`, `db66b9ab`,
+  `fe35e552`) and do not compile against the 25.12 mt76 core.
+- Clean `package/kernel/mt76` rebuild passed with all 20 patches applied and
+  produced r9 `mt76.ko`, `mt76x02-lib.ko`, `mt7603e.ko`, `mt76x2-common.ko`
+  and `mt76x2e.ko`.
+- Additional compile check of the normally disabled mt76x0e/mt76x0u/mt76x2u
+  paths succeeded (`mt76x0/main.o`, `mt76x0/usb.o`, `mt76x2/usb_main.o` and
+  related objects built with `CONFIG_MT76_USB`/`CONFIG_MT76x02_USB` enabled);
+  modpost only lacked USB-core symbols because USB kernel modules are disabled
+  in the RE350 image.
+- Full `make -C build/openwrt-src` image build passed with the updated
+  `sysntpd` and `wifischedule.js` overlays baked into `root.squashfs`
+  (hashes match the repository files) and r9 modules installed:
+  rootfs 2,551,724 B, factory 5,088,284 B, sysupgrade 5,112,382 B,
+  initramfs 4,943,563 B.
+- Published as `images-custom/*-custom-v22-*` and flashed to the router on
+  2026-12-14 with `scripts/flash-ssh.sh --keep-settings` (SHA256 verified
+  before flashing). Post-flash verification: `kmod-mt76-core` and
+  `kmod-mt7603` are `r9`; installed module hashes match the build tree;
+  `/etc/init.d/sysntpd` and `/www/luci-static/resources/view/wifischedule/
+  wifischedule.js` match the repository; NTP is enabled and running; the
+  preserved Wi-Fi Schedule config/cron entries and 5 GHz AP are active. The
+  preserved `wireless.default_radio0.disabled='1'` setting remains in place.
+
+## v21 (historical)
 
 ### LAN DHCP with fallback
 
@@ -282,10 +393,11 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v21** (GitHub releases: `v21-public` latest,
-  `v20-public` and `v19-public` kept as fallbacks). Local `images-custom/`
-  keeps v21; old local binaries were removed. The old `v17-public` and
-  `v18-public` releases were deleted during cleanup.
+- Current image set: **custom v24** (GitHub releases: `v24-public` latest,
+  with `v21-public`, `v20-public` and `v19-public` kept as fallbacks). Local
+  `images-custom/` keeps v19-v24; `images-public/` keeps sanitized public
+  artifacts. The old `v17-public` and `v18-public` releases were deleted
+  during cleanup.
 
 ## Included in v3 / v4
 
