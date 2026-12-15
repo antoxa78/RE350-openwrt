@@ -428,10 +428,11 @@ v21:
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
 - Current image set: **custom v25** (GitHub releases: `v25-public` latest,
-  with `v24-public`, `v21-public`, `v20-public` and `v19-public` kept as
-  fallbacks). Local `images-custom/` keeps v19-v25; `images-public/` keeps
-  sanitized public artifacts. The old `v17-public` and `v18-public` releases
-  were deleted during cleanup.
+  with `v24-public`, `v21-public`, `v20-public` and `v19-public` kept on
+  GitHub as fallbacks). Local `images-custom/` keeps only v25 and local
+  `images-public/` keeps only v25-public; old local v11-v24/public binaries
+  and manifests were removed during cleanup. The `images/` ImageBuilder
+  baseline is retained.
 
 ## Included in v3 / v4
 

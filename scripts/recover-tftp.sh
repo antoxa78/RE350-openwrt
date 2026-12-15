@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Serve the v11 fallback factory image to the RE350 U-Boot TFTP recovery client.
+# Serve the current v25 factory image to the RE350 U-Boot TFTP recovery client.
 # On this unit the reset button is broken; TFTP recovery requires J1 or SPI
 # flash access.
 #
@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v11-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin}"
+IMAGE="${RE350_IMAGE:-$ROOT/images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin}"
 IFACE="${IFACE:-enp2s0}"
 SERVER_IP="${SERVER_IP:-192.168.0.66}"
 TFTP_ROOT="${TFTP_ROOT:-/tmp/opencode/re350-tftp}"

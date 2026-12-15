@@ -107,8 +107,8 @@ The source-built image adds:
 - v19 lowers `vm.min_free_kbytes` to 4 MB and protects `urngd`; the serial
   `askfirst` is the designated OOM victim
 
-Images (OpenWrt 25.12.6, custom build v25; v24, v23, v22, v21, v20 and v19 sets
-are kept as fallbacks):
+Images (OpenWrt 25.12.6, custom build v25; older public releases remain
+available on GitHub):
 
 ```text
 images-custom/openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin

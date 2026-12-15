@@ -10,7 +10,7 @@ The web UI/rpcd can be hung by the mt7603 issue. This bypasses LuCI: it logs
 in through ubus, uploads the sysupgrade image with cgi-io, then runs
 `sysupgrade -n --force /tmp/firmware.bin` through the file RPC.
 
-The image defaults to the current v18 sysupgrade build. Override it with
+The image defaults to the current v25 sysupgrade build. Override it with
 `RE350_IMAGE=/path/to/image.bin`.
 
 Run from the repository root:
@@ -41,7 +41,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMAGE = os.environ.get("RE350_IMAGE") or os.path.join(
     ROOT,
     "images-custom",
-    "openwrt-25.12.6-custom-v18-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin",
+    "openwrt-25.12.6-custom-v25-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin",
 )
 UPLOAD = f"http://{HOST}/cgi-bin/cgi-upload"
 
