@@ -1,4 +1,17 @@
 {
+  "admin/system/info": {
+    "title": "Device Info",
+    "order": 0,
+    "action": {
+      "type": "view",
+      "path": "system/info"
+    },
+    "depends": {
+      "acl": [
+        "luci-mod-system-info"
+      ]
+    }
+  },
   "admin/system/system": {
     "title": "System",
     "order": 1,

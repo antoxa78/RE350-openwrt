@@ -1,0 +1,67 @@
+From 425c543b379037e9bd011ef6d548c46da8401805 Mon Sep 17 00:00:00 2001
+From: Jiale Yao <yaojiale02@163.com>
+Date: Wed, 28 Oct 2026 12:56:30 +0800
+Subject: [PATCH] wifi: mt76: drain mt76x02 tasklets during teardown
+
+The MMIO interrupt path can leave dfs_tasklet or pre_tbtt_tasklet
+pending when an mt76x0e or mt76x2e device is removed.  Disabling a
+tasklet does not remove pending work from the tasklet queue, and the
+cleanup paths eventually free the device containing both the tasklets
+and the state they use.
+
+Release the interrupt and kill both tasklets before tearing down the
+DMA engine and device state. The interrupt handler schedules the
+tasklets, so a kill while the handler can still run does not drain
+them. On mt76x2e, release the interrupt after mt76x2_stop_hardware(),
+since the MCU responses of that call arrive through it.
+
+Fixes: 7bc04215a66b ("mt76: add driver code for MT76x2e")
+Cc: stable@vger.kernel.org
+Signed-off-by: Jiale Yao <yaojiale02@163.com>
+Link: https://patch.msgid.link/20261028045630.112769-1-yaojiale02@163.com
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+ mt76x0/pci.c      | 4 +++-
+ mt76x2/pci_init.c | 6 +++---
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/mt76x0/pci.c b/mt76x0/pci.c
+index 49ff52fe..3edc0b6a 100644
+--- a/mt76x0/pci.c
++++ b/mt76x0/pci.c
+@@ -226,7 +226,9 @@ error:
+ static void mt76x0e_cleanup(struct mt76x02_dev *dev)
+ {
+ 	clear_bit(MT76_STATE_INITIALIZED, &dev->mphy.state);
+-	tasklet_disable(&dev->mt76.pre_tbtt_tasklet);
++	devm_free_irq(dev->mt76.dev, to_pci_dev(dev->mt76.dev)->irq, dev);
++	tasklet_kill(&dev->dfs_pd.dfs_tasklet);
++	tasklet_kill(&dev->mt76.pre_tbtt_tasklet);
+ 	mt76x0_chip_onoff(dev, false, false);
+ 	mt76x0e_stop_hw(dev);
+ 	mt76_dma_cleanup(&dev->mt76);
+diff --git a/mt76x2/pci_init.c b/mt76x2/pci_init.c
+index bec84f93..f010b498 100644
+--- a/mt76x2/pci_init.c
++++ b/mt76x2/pci_init.c
+@@ -280,9 +280,10 @@ void mt76x2_stop_hardware(struct mt76x02_dev *dev)
+ 
+ void mt76x2_cleanup(struct mt76x02_dev *dev)
+ {
+-	tasklet_disable(&dev->dfs_pd.dfs_tasklet);
+-	tasklet_disable(&dev->mt76.pre_tbtt_tasklet);
+ 	mt76x2_stop_hardware(dev);
++	devm_free_irq(dev->mt76.dev, to_pci_dev(dev->mt76.dev)->irq, dev);
++	tasklet_kill(&dev->dfs_pd.dfs_tasklet);
++	tasklet_kill(&dev->mt76.pre_tbtt_tasklet);
+ 	mt76_dma_cleanup(&dev->mt76);
+ 	mt76x02_mcu_cleanup(dev);
+ }
+@@ -317,4 +318,3 @@ fail:
+ 	mt76x2_stop_hardware(dev);
+ 	return ret;
+ }
+-
+-- 
+2.43.0
+

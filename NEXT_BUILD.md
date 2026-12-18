@@ -140,6 +140,37 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
   initramfs 4,938,966 B.
 
+## v27 (flashed 2026-12-18; mt76 r10 + Device Info page + sanitized public release)
+
+- Added targeted mt76 backports `patches/0231-*` through `patches/0234-*`,
+  copied into the build tree with `kmod-mt76` bumped to `r10`:
+  - `0231` (`5414afe9`) mt76x02: stop calibration work on a channel change
+  - `0232` (`6c215f9b`) mt7603: discard power-save loopbacks after wakeup
+  - `0233` (`425c543b`) mt76x02: drain tasklets during teardown
+  - `0234` (`57d177d3`) mt76: clear TX status fields left over from control data
+- Added **System → Device Info** page showing live system uptime and LAN
+  IPv4/DHCP details: interface/protocol, address/prefix, gateway, DNS, DHCP
+  server/hostname, lease time/remaining, and interface uptime. It uses a
+  dedicated read-only ACL (`luci-mod-system-info`) and needs no
+  `luci-mod-status` package. Fixed an initial v26 bug where the
+  `network.interface` RPC `expect` unwrapped the reply to an array while the
+  view looked for `.interface`.
+- Bumped `files/etc/re350-version` to `v27`.
+- Local real-key v27 image built and flashed with `--keep-settings`; live
+  verification: `/etc/re350-version` is `v27`, `kmod-mt76` r10 modules are
+  installed, 5 GHz remains channel 36/VHT80, radio0 remains disabled, and
+  Wi-Fi Schedule config/cron entries are preserved.
+- Sanitized public image built from `examples/wireless.example` (key
+  `CHANGE_ME_WIFI_KEY`), verified no real key in the extracted rootfs, empty
+  dropbear directory, and unset root password, published to
+  `images-public/*-custom-v27-public-*`, and released on GitHub as
+  `v27-public`: public rootfs 2,554,132 B; factory 5,088,284 B; sysupgrade
+  5,112,382 B; initramfs 4,946,768 B.
+  - factory SHA256 `48c4a970e3fd7950a0a127fa4937fbbe1ebf09793b9d2d771ee4811d4df2e69e`
+  - sysupgrade SHA256 `746a4be31663a4457811eec86a7c051c40a34d3fda0685d83286f39ad860078f`
+  - initramfs SHA256 `ba5f8d14b4720a27f388c04a44983b219635356ca7ddd98c099414724692b55a`
+- Published GitHub release `v27-public`.
+
 ## v25 (flashed 2026-12-15; Wi-Fi Schedule polish + sanitized public release)
 
 - `files/www/luci-static/resources/view/wifischedule/wifischedule.js`: polished
@@ -427,12 +458,12 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v25** (GitHub releases: `v25-public` latest,
-  with `v24-public`, `v21-public`, `v20-public` and `v19-public` kept on
-  GitHub as fallbacks). Local `images-custom/` keeps only v25 and local
-  `images-public/` keeps only v25-public; old local v11-v24/public binaries
-  and manifests were removed during cleanup. The `images/` ImageBuilder
-  baseline is retained.
+- Current image set: **custom v27** (GitHub releases: `v27-public` latest,
+  with `v25-public`, `v24-public`, `v21-public`, `v20-public` and `v19-public`
+  kept on GitHub as fallbacks). Local `images-custom/` keeps v27 (and v25
+  fallback) and local `images-public/` keeps v27-public and v25-public;
+  old local v11-v24/public binaries and manifests were removed during
+  earlier cleanup. The `images/` ImageBuilder baseline is retained.
 
 ## Included in v3 / v4
 
