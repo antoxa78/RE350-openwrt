@@ -9,11 +9,14 @@
 # then reachable at 192.168.250.1 and hands out 192.168.250.100-199, but has no
 # internet because there is no upstream router.
 #
-# The fallback decision is made once per boot. A UCI flag records the automatic
-# change so the next boot retries DHCP first. While fallback is active, a
-# background watchdog probes for an upstream DHCP server once a minute and
-# switches back automatically when it appears. Run "lan-fallback retry" to
-# probe immediately after connecting the uplink.
+# A UCI flag records the automatic fallback change so the next boot retries
+# DHCP first. A background watchdog runs in both modes: while fallback is
+# active it probes for an upstream DHCP server once a minute and switches
+# back automatically when it appears; in normal DHCP mode it pings the lease
+# gateway once a minute and forces a fresh DHCP cycle after three failures,
+# so replacing the main router (new subnet) does not strand the extender on
+# a stale lease until it expires. Run "lan-fallback retry" to probe
+# immediately after connecting the uplink.
 
 TAG="lan-fallback"
 IFACE="br-lan"
@@ -133,26 +136,62 @@ probe_upstream() {
 	udhcpc -n -q -t 2 -T 1 -i "$IFACE" -s /bin/true >/dev/null 2>&1
 }
 
-# While fallback is active, probe for an upstream DHCP server once a minute.
-# The probe stops udhcpd for a few seconds; if a server answers, "retry"
-# restores DHCP, otherwise udhcpd is started again.
+# Gateway from the current DHCP lease, empty when there is no default route.
+lease_gateway() {
+	ip -4 route show default dev "$IFACE" 2>/dev/null | awk '{print $3; exit}'
+}
+
+gateway_alive() {
+	local gw
+	gw="$(lease_gateway)"
+	[ -n "$gw" ] || return 1
+	ping -c 1 -W 2 -I "$IFACE" "$gw" >/dev/null 2>&1
+}
+
+# Watchdog for both modes, once a minute:
+# - fallback: probe for an upstream DHCP server; the probe stops udhcpd for
+#   a few seconds, "retry" restores DHCP when a server answers, otherwise
+#   udhcpd is started again.
+# - normal DHCP: ping the lease gateway. Three failures in a row mean the
+#   upstream router is gone or was replaced (new subnet): udhcpc would
+#   otherwise keep the stale lease until renewal/expiry, and the bridge
+#   carrier never drops because the AP interfaces hold br-lan up, so netifd
+#   never restarts DHCP on its own. Force a fresh DHCP cycle via "retry",
+#   which falls back if no server answers.
 watch_upstream() {
-	while [ "$(uci -q get network.lan.fallback || echo 0)" = "1" ]; do
+	local fails=0
+	while :; do
 		sleep 60
-		[ "$(uci -q get network.lan.fallback || echo 0)" = "1" ] || break
-		stop_udhcpd quiet
-		if probe_upstream; then
-			log "upstream DHCP detected while in fallback; retrying"
-			retry
+		if [ "$(uci -q get network.lan.fallback || echo 0)" = "1" ]; then
+			fails=0
+			stop_udhcpd quiet
+			if probe_upstream; then
+				log "upstream DHCP detected while in fallback; retrying"
+				retry
+			else
+				start_udhcpd quiet
+			fi
+		elif [ "$(uci -q get network.lan.proto)" = "dhcp" ]; then
+			if gateway_alive; then
+				fails=0
+			else
+				fails=$((fails + 1))
+				log "gateway unreachable ($fails/3)"
+				if [ "$fails" -ge 3 ]; then
+					fails=0
+					log "gateway dead; forcing fresh DHCP cycle"
+					retry
+				fi
+			fi
 		else
-			start_udhcpd quiet
+			# Manually configured static LAN: not managed, stop watching.
+			break
 		fi
 	done
 	rm -f "$WATCH_PIDFILE"
 }
 
 start_watch() {
-	[ "$(uci -q get network.lan.fallback || echo 0)" = "1" ] || return 0
 	watch_running && return 0
 	watch_upstream &
 	echo $! > "$WATCH_PIDFILE"
@@ -200,6 +239,7 @@ boot() {
 	if wait_for_lease; then
 		stop_udhcpd
 		log "upstream DHCP lease present; using DHCP"
+		start_watch
 	else
 		apply_fallback
 	fi
@@ -221,6 +261,7 @@ retry() {
 	ifup lan
 	if wait_for_lease; then
 		log "upstream DHCP is available; fallback disabled"
+		start_watch
 	else
 		apply_fallback
 	fi
