@@ -17,8 +17,20 @@ echo "==> Build dir: ${BUILD_DIR}"
 
 if [ ! -d "$BUILD_DIR/.git" ]; then
 	mkdir -p "$(dirname "$BUILD_DIR")"
+	# CI caches build/openwrt-src/dl, so BUILD_DIR may exist and be non-empty
+	# without being a checkout; git clone refuses a non-empty target. Clone
+	# next to it and move the cached downloads in afterwards.
+	if [ -d "$BUILD_DIR/dl" ]; then
+		mv "$BUILD_DIR/dl" "$BUILD_DIR.dl-cache"
+	fi
+	rm -rf "$BUILD_DIR"
 	git clone --depth 1 --branch "$OPENWRT_GIT_REF" \
 		https://github.com/openwrt/openwrt.git "$BUILD_DIR"
+	if [ -d "$BUILD_DIR.dl-cache" ]; then
+		rm -rf "$BUILD_DIR/dl"
+		mv "$BUILD_DIR.dl-cache" "$BUILD_DIR/dl"
+		echo "==> Restored cached downloads"
+	fi
 else
 	echo "==> Reusing existing OpenWrt checkout"
 fi
