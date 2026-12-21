@@ -1,0 +1,64 @@
+From efd7a496c4694f07907ac96510d5970056f9342b Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 11 Dec 2026 20:55:18 -0800
+Subject: [PATCH] wifi: mt76: mt76x02: keep frames with a bad FCS away from the
+ station
+
+Frames with a bad FCS are only received while a monitor interface asks
+for them (FIF_FCSFAIL). mt76x02_mac_process_rx() flags them with
+RX_FLAG_FAILED_FCS_CRC, but still assigns them to the station of their
+WCID and marks them for block ack reordering. mt76 reorders them before
+mac80211 sees the flag, so the sequence number of a corrupted frame
+moves the reorder window and makes the good frames after it look old.
+
+Don't look up the station for frames with a bad FCS, and don't mark
+frames without a station for reordering.
+
+On an MT7612U AP with a monitor interface with "flags fcsfail", the AP
+lost 3.3% of the pings from an Intel AC 3168 client at 5 GHz, and about
+30% from a b43 client at 2.4 GHz. With a b43 client sending 40 Mbit/s of
+UDP, 0.7 to 3.3% of the packets were lost. With this change, nothing is
+lost, and the monitor still receives the frames with a bad FCS.
+
+Fixes: aee5b8cf2477 ("mt76: implement A-MPDU rx reordering in the driver code")
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+Link: https://patch.msgid.link/20261212045527.1437149-2-rosenp@gmail.com
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+ mt76x02_mac.c | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/mt76x02_mac.c b/mt76x02_mac.c
+index 3a08b57b..f5a04647 100644
+--- a/mt76x02_mac.c
++++ b/mt76x02_mac.c
+@@ -823,9 +823,13 @@ int mt76x02_mac_process_rx(struct mt76x02_dev *dev, struct sk_buff *skb,
+ 		status->flag |= RX_FLAG_IV_STRIPPED;
+ 	}
+ 
+-	wcid = FIELD_GET(MT_RXWI_CTL_WCID, ctl);
+-	sta = mt76x02_rx_get_sta(&dev->mt76, wcid);
+-	status->wcid = mt76x02_rx_get_sta_wcid(sta, unicast);
++	/* On PCIe, the start of skb->cb holds the DMA descriptor info */
++	status->wcid = NULL;
++	if (!(rxinfo & MT_RXINFO_CRCERR)) {
++		wcid = FIELD_GET(MT_RXWI_CTL_WCID, ctl);
++		sta = mt76x02_rx_get_sta(&dev->mt76, wcid);
++		status->wcid = mt76x02_rx_get_sta_wcid(sta, unicast);
++	}
+ 
+ 	len = FIELD_GET(MT_RXWI_CTL_MPDU_LEN, ctl);
+ 	pn_len = FIELD_GET(MT_RXINFO_PN_LEN, rxinfo);
+@@ -861,7 +865,8 @@ int mt76x02_mac_process_rx(struct mt76x02_dev *dev, struct sk_buff *skb,
+ 
+ 	mt76x02_remove_hdr_pad(skb, pad_len);
+ 
+-	if ((rxinfo & MT_RXINFO_BA) && !(rxinfo & MT_RXINFO_NULL))
++	if ((rxinfo & MT_RXINFO_BA) && !(rxinfo & MT_RXINFO_NULL) &&
++	    status->wcid)
+ 		status->aggr = true;
+ 
+ 	if (rxinfo & MT_RXINFO_AMPDU) {
+-- 
+2.53.0
+

@@ -1,3 +1,6 @@
 ba5f8d14b4720a27f388c04a44983b219635356ca7ddd98c099414724692b55a  openwrt-25.12.6-custom-v27-public-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
 48c4a970e3fd7950a0a127fa4937fbbe1ebf09793b9d2d771ee4811d4df2e69e  openwrt-25.12.6-custom-v27-public-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
 746a4be31663a4457811eec86a7c051c40a34d3fda0685d83286f39ad860078f  openwrt-25.12.6-custom-v27-public-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin
+f59e532f99a1d2f03da2ef1f366ec6a004b5e4480a1b7f5af399ff14e4b877ec  openwrt-25.12.6-custom-v28-public-ramips-mt7621-tplink_re350-v1-initramfs-kernel.bin
+c871bed8fef9b06c36ba4c32c5420b81c4b35e26bd1534e6dc120061a358eb3a  openwrt-25.12.6-custom-v28-public-ramips-mt7621-tplink_re350-v1-squashfs-factory.bin
+7fcea979dfc2d981323f2252674125cc869b4e6bb9b1bbde887c6a0963f1569a  openwrt-25.12.6-custom-v28-public-ramips-mt7621-tplink_re350-v1-squashfs-sysupgrade.bin

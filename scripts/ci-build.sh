@@ -73,7 +73,7 @@ done
 
 # Ensure mt76 package release matches repo (backport series marker)
 if grep -q '^PKG_RELEASE:=' package/kernel/mt76/Makefile; then
-	sed -i 's/^PKG_RELEASE:=.*/PKG_RELEASE:=11/' package/kernel/mt76/Makefile
+	sed -i 's/^PKG_RELEASE:=.*/PKG_RELEASE:=12/' package/kernel/mt76/Makefile
 fi
 
 echo "==> Installing files overlay (sanitized wireless config)"

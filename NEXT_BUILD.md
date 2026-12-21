@@ -140,6 +140,41 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
   initramfs 4,938,966 B.
 
+## v28 (flashed 2026-12-21; mt76 r12 backports + sanitized public release)
+
+- Added targeted mt76 backports `patches/0235-*` through `patches/0241-*`,
+  copied into the build tree with `kmod-mt76` bumped to `r12`:
+  - `0235` (`db325d8a`) mt76x02: do not send a CCMP PN of 0
+  - `0236` (`efd7a496`) mt76x02: keep frames with a bad FCS away from the station
+  - `0237` (`50935bd3`) mt76: don't let frames with a bad FCS update station state
+  - `0238` (`35222c00`) mt76x02: report TKIP MIC failures
+  - `0239` (`0616de4a`) mt76: keep skipped txqs scheduled while off-channel
+    (backport drops the `vif->txq_mgmt` return, absent in 6.12 mac80211)
+  - `0240` (`d784970c`) mt76: clear `ret_skb` on early return in
+    `mt76_mcu_send_and_get_msg()`
+  - `0241` (`a0276c97`) mt76: unregister the LED when
+    `ieee80211_register_hw()` fails
+- Bumped `files/etc/re350-version` to `v28`.
+- Local real-key v28 image built and flashed with `--keep-settings`; live
+  verification: `/etc/re350-version` is `v28`, `kmod-mt76` r12 modules are
+  installed, 5 GHz remains channel 36/VHT80, the preserved 2.4 GHz AP disable
+  state remains, Wi-Fi Schedule config/cron entries are preserved, and dmesg
+  has no mt76 errors. Real-key image sizes: rootfs 2,554,448 B; factory
+  5,088,284 B; sysupgrade 5,112,382 B; initramfs 4,947,697 B.
+  - factory SHA256 `a311c602cacbf3218e4314f9d57e9ce1cccfa1213ba2f1c3a3f1c3c31936d725`
+  - sysupgrade SHA256 `4dc291f287c7cb3786cd70894de98e733c481340bccdaa29fb449daeb8e3c397`
+  - initramfs SHA256 `fff40528514216e6b7c5f9631b8c5fe29698dedf98e498e5bfa89d1e717b0cd1`
+- Sanitized public image built from `examples/wireless.example` (key
+  `CHANGE_ME_WIFI_KEY`), verified `v28-public` version, no real Wi-Fi key,
+  empty dropbear directory, unset root password, and r12 modules in the
+  manifest; published to `images-public/*-custom-v28-public-*` and released on
+  GitHub as `v28-public`: public rootfs 2,554,380 B; factory 5,088,284 B;
+  sysupgrade 5,112,382 B; initramfs 4,947,391 B.
+  - factory SHA256 `c871bed8fef9b06c36ba4c32c5420b81c4b35e26bd1534e6dc120061a358eb3a`
+  - sysupgrade SHA256 `7fcea979dfc2d981323f2252674125cc869b4e6bb9b1bbde887c6a0963f1569a`
+  - initramfs SHA256 `f59e532f99a1d2f03da2ef1f366ec6a004b5e4480a1b7f5af399ff14e4b877ec`
+- Published GitHub release `v28-public`.
+
 ## v27 (flashed 2026-12-18; mt76 r10 + Device Info page + sanitized public release)
 
 - Added targeted mt76 backports `patches/0231-*` through `patches/0234-*`,
@@ -458,10 +493,11 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v27** (GitHub releases: `v27-public` latest,
-  with `v25-public`, `v24-public`, `v21-public`, `v20-public` and `v19-public`
-  kept on GitHub as fallbacks). Local `images-custom/` keeps v27 (and v25
-  fallback) and local `images-public/` keeps v27-public and v25-public;
+- Current image set: **custom v28** (GitHub releases: `v28-public` latest,
+  with `v27-public`, `v25-public`, `v24-public`, `v21-public`, `v20-public` and
+  `v19-public` kept on GitHub as fallbacks). Local `images-custom/` keeps v28,
+  v27 and v25 and local `images-public/` keeps v28-public, v27-public and
+  v25-public;
   old local v11-v24/public binaries and manifests were removed during
   earlier cleanup. The `images/` ImageBuilder baseline is retained.
 
