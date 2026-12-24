@@ -27,6 +27,62 @@ function formatDuration(seconds) {
 	return '%t'.format(seconds);
 }
 
+function formatLoad(info) {
+	const load = (info && Array.isArray(info.load)) ? info.load : null;
+	if (!load || load.length < 3)
+		return '-';
+
+	const values = load.slice(0, 3).map(function(value) { return Number(value); });
+	if (values.some(function(value) { return !isFinite(value); }))
+		return '-';
+
+	return '%.2f, %.2f, %.2f'.format(
+		values[0] / 65535.0,
+		values[1] / 65535.0,
+		values[2] / 65535.0
+	);
+}
+
+function formatBytes(bytes) {
+	if (bytes == null || isNaN(bytes) || bytes < 0)
+		return '-';
+
+	let value = Number(bytes);
+	const units = [ 'B', 'KiB', 'MiB', 'GiB' ];
+	let unit = 0;
+
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit++;
+	}
+
+	return value.toFixed(unit ? 1 : 0) + ' ' + units[unit];
+}
+
+function getMemoryStatus(info) {
+	const mem = (info && L.isObject(info.memory)) ? info.memory : null;
+	const total = mem ? Number(mem.total) : NaN;
+	if (!isFinite(total) || total <= 0)
+		return { available: '-', used: '-' };
+
+	let available = Number(mem.available);
+	if (!isFinite(available) || available < 0)
+		available = Number(mem.free || 0) + Number(mem.buffered || 0);
+	if (!isFinite(available) || available < 0)
+		available = 0;
+	if (available > total)
+		available = total;
+
+	const used = total - available;
+	const availablePercent = Math.round(available * 100 / total);
+	const usedPercent = 100 - availablePercent;
+
+	return {
+		available: '%s / %s (%d%%)'.format(formatBytes(available), formatBytes(total), availablePercent),
+		used: '%s / %s (%d%%)'.format(formatBytes(used), formatBytes(total), usedPercent)
+	};
+}
+
 function formatLeaseRemaining(iface) {
 	const data = (iface && L.isObject(iface.data)) ? iface.data : {};
 	const leasetime = Number(data.leasetime);
@@ -60,9 +116,13 @@ function getValues(info, dump) {
 	const data = (iface && L.isObject(iface.data)) ? iface.data : {};
 	const dns = (iface && Array.isArray(iface['dns-server'])) ? iface['dns-server'] : [];
 	const leasetime = Number(data.leasetime);
+	const memory = getMemoryStatus(info);
 
 	return {
 		uptime: (info && info.uptime != null) ? formatDuration(Number(info.uptime)) : '-',
+		load_average: formatLoad(info),
+		memory_available: memory.available,
+		memory_used: memory.used,
 		interface: iface ? '%s (%s)'.format(iface.interface, iface.up ? _('Up') : _('Down')) : _('Not found'),
 		protocol: (iface && iface.proto) ? String(iface.proto).toUpperCase() : '-',
 		ipv4: getAddresses(iface),
@@ -89,7 +149,10 @@ return view.extend({
 		const cells = {};
 
 		const systemRows = [
-			[ 'uptime', _('Uptime') ]
+			[ 'uptime', _('Uptime') ],
+			[ 'load_average', _('Load Average') ],
+			[ 'memory_available', _('Memory Available') ],
+			[ 'memory_used', _('Memory Used') ]
 		];
 
 		const networkRows = [
@@ -123,7 +186,7 @@ return view.extend({
 		const viewNode = E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('Device Info')),
 			E('div', { 'class': 'cbi-map-descr' },
-				_('Current system uptime and LAN IPv4/DHCP lease information.')),
+				_('Current system uptime, load average, memory usage and LAN IPv4/DHCP lease information.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', _('System')),
 				createTable(systemRows)

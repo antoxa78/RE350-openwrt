@@ -140,6 +140,47 @@ intact, and 0 kernel warnings. The NTP server remains disabled.
   Public rootfs 2,545,928 B; factory 5,088,284 B; sysupgrade 5,112,382 B;
   initramfs 4,938,966 B.
 
+## v29 (flashed 2026-12-24; mt76 r13 backports + Device Info load/memory)
+
+- Added targeted mt76 backports `patches/0242-*` through `patches/0247-*`,
+  copied into the build tree with `kmod-mt76` bumped to `r13`:
+  - `0242` (`04017929`) mt76: fix out-of-bounds access in MMIO copy helpers
+  - `0243` (`e0d23f35`) mt76: DMA: avoid reclaiming unread TX descriptors on
+    register error
+  - `0244` (`ed623597`) mt76: feed the station RSSI average from the chain
+    signals (fixes AGC/gain-control input for MT7662E and station RSSI input
+    for MT7603E)
+  - `0245` (`f5dc4270`) mt76x02: report RX FCS errors to mac80211
+  - `0246` (`099844ec`) mt7603: free beacon SKB on error
+  - `0247` (`2ca4d428`) mt76: fix possible NULL access in `mt76_tx()`
+- Added **Load Average**, **Memory Available** and **Memory Used** rows to the
+  **System → Device Info** page (`files/www/luci-static/resources/view/system/info.js`),
+  using the existing `system.info` RPC and read-only ACL (no `luci-mod-status`).
+- Bumped `PKG_RELEASE` to `13` (`scripts/ci-build.sh` and the build tree's
+  `package/kernel/mt76/Makefile`) and `files/etc/re350-version` to `v29`.
+- Clean `package/kernel/mt76` rebuild passed with all patches applied; full
+  local real-key v29 image built and published to `images-custom/` with
+  `kmod-mt76* ... r13` modules. Image sizes: rootfs 2,555,260 B; factory
+  5,088,284 B; sysupgrade 5,112,382 B; initramfs 4,948,694 B.
+  - factory SHA256 `6e56671f34d8fc150fd671e1ff30d94659d9ee5ad972a9e3d0c32afbf05bb3ca`
+  - sysupgrade SHA256 `614f286e24385d81b5f4309ccc1068942ea96164c95cf237dccc39399fadb8ef`
+  - initramfs SHA256 `52fffb8f94727ae4380eaeb2486c1f7e253ac764cfb1ba7dba6c3ee4c11c20de`
+- Local real-key v29 image flashed with `--keep-settings`; live verification:
+  `/etc/re350-version` is `v29`, 5 GHz remains channel 36/VHT80, the Device
+  Info view on the device contains the load/memory rows, and dmesg has no mt76
+  errors.
+- Sanitized public v29 image built from `examples/wireless.example` (key
+  `CHANGE_ME_WIFI_KEY`), verified placeholder key only, real key absent, empty
+  dropbear directory, unset root password, `v29-public` version marker, and
+  r13 modules in the manifest; published to
+  `images-public/*-custom-v29-public-*` and released on GitHub as
+  `v29-public`: public rootfs 2,555,276 B; factory 5,088,284 B; sysupgrade
+  5,112,382 B; initramfs 4,948,702 B.
+  - factory SHA256 `b196741570480a7a5087617f7887b12678daf8d756e580f55bf29a961d3b1bc3`
+  - sysupgrade SHA256 `146fdfd81aa78e9ee293fc70339ba35c67d7346e3a6c8de92dd651e597300346`
+  - initramfs SHA256 `4f0b880c89c41df150d74590c5f82cfb170134b54313050a873b3b86bf0884b9`
+- Published GitHub release `v29-public`.
+
 ## v28 (flashed 2026-12-21; mt76 r12 backports + sanitized public release)
 
 - Added targeted mt76 backports `patches/0235-*` through `patches/0241-*`,
@@ -493,13 +534,13 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v28** (GitHub releases: `v28-public` latest,
-  with `v27-public`, `v25-public`, `v24-public`, `v21-public`, `v20-public` and
-  `v19-public` kept on GitHub as fallbacks). Local `images-custom/` keeps v28,
-  v27 and v25 and local `images-public/` keeps v28-public, v27-public and
-  v25-public;
-  old local v11-v24/public binaries and manifests were removed during
-  earlier cleanup. The `images/` ImageBuilder baseline is retained.
+- Current image set: **custom v29** (flashed 2026-12-24; GitHub releases:
+  `v29-public` latest, with `v28-public`, `v27-public`, `v25-public`,
+  `v24-public`, `v21-public`, `v20-public` and `v19-public` kept on GitHub as
+  fallbacks). Local `images-custom/` keeps v29, v28, v27 and v25; local
+  `images-public/` keeps v29-public, v28-public, v27-public and v25-public.
+  Old local v11-v24/public binaries and manifests were removed during earlier
+  cleanup. The `images/` ImageBuilder baseline is retained.
 
 ## Included in v3 / v4
 

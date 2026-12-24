@@ -1,6 +1,6 @@
 {
 	"luci-mod-system-info": {
-		"description": "Grant read-only access to device uptime and LAN DHCP status",
+		"description": "Grant read-only access to device uptime, load, memory and LAN DHCP status",
 		"read": {
 			"ubus": {
 				"system": [ "info" ],
