@@ -1,12 +1,48 @@
 #!/bin/sh /etc/rc.common
 # Startup script for wifi_schedule.
-#
-# The stock init script only calls "startup", which applies the current time
-# window. Regenerate the cron entries too, so the schedule keeps working after
-# a sysupgrade or after /etc/crontabs/root was edited or replaced.
+# Regenerate cron entries and apply the current schedule window. Wait for the
+# hostapd control sockets first: APs are toggled through hostapd_cli instead
+# of tearing down/reinitializing the radio devices.
 
 START=99
 
+_expected_aps()
+{
+	local count=0 section device
+	for section in $(uci -q show wireless | awk -F= '$2 == "wifi-iface" { n = split($1, a, "."); print a[n] }'); do
+		[ "$(uci -q get "wireless.${section}.mode")" = "ap" ] || continue
+		[ "$(uci -q get "wireless.${section}.disabled")" = "1" ] && continue
+		device=$(uci -q get "wireless.${section}.device")
+		[ "$(uci -q get "wireless.${device}.disabled")" = "1" ] && continue
+		count=$((count + 1))
+	done
+	echo "${count}"
+}
+
+_wait_for_hostapd()
+{
+	local expected="$1"
+	local sockets=0 i=0 sock
+
+	while [ "${i}" -lt 10 ]; do
+		sockets=0
+		for sock in /var/run/hostapd/*; do
+			[ -S "${sock}" ] || continue
+			[ "${sock##*/}" = "global" ] && continue
+			sockets=$((sockets + 1))
+		done
+		[ "${sockets}" -ge "${expected}" ] && return 0
+		i=$((i + 1))
+		sleep 1
+	done
+	return 1
+}
+
 start() {
+	local expected=0
+	if [ "$(uci -q get "wifi_schedule.@global[0].enabled")" = "1" ]; then
+		expected=$(_expected_aps)
+		[ "${expected}" -gt 0 ] && _wait_for_hostapd "${expected}"
+	fi
 	/usr/bin/wifi_schedule.sh cron
 }

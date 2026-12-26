@@ -358,6 +358,19 @@ RPC call to uci/get failed with ubus code 4: Resource not found
   The source fallback now uses the four standard OpenWrt pool servers; on an
   existing device, verify `uci get system.ntp.server` and restart
   `/etc/init.d/sysntpd` if the list is absent.
+- **5 GHz AP broadcasts after the schedule but clients cannot associate
+  (fixed after v29).** The old backend toggled `wireless.radio*.disabled` and
+  ran `/sbin/wifi`, which tears down and reinitializes `mt76x2e`. After an
+  overnight off/on cycle the AP could come back `AP-ENABLED` with weak TX
+  (scan signal ~17% instead of ~80–90%) and hostapd received no association
+  attempts, although the bridge/DHCP config was intact; a reboot restored it.
+  The schedule now disables/enables the AP BSS through `hostapd_cli`
+  (`hostapd-utils`) without touching the radio devices. `/etc/init.d/wifi_schedule`
+  waits for the hostapd control sockets at boot, and `99-wifi-schedule-hostapd`
+  re-enables radio devices left blocked by the old script once. Verified:
+  `forcestop`/`start` only log `AP-DISABLED`/`AP-ENABLED` (no
+  `Tearing down phy`/`Starting`), signal stays ~80–90%, and a client reconnects
+  and gets DHCP; boot with the schedule active leaves the AP enabled.
 
 ## 11. Harmless boot-time `iw`/PCIe messages
 

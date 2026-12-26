@@ -381,6 +381,9 @@ _wifi_get_interfaces() { iwinfo | awk '/[^[:alnum:]]ESSID[^[:alnum:]]/ { print $
 # Prints: `radio0$'\n'radio1$'\n'`
 _wifi_get_devices() { uci show "wireless" | awk -F= '$2 == "wifi-device" { n = split($1, a, "."); print a[n] }' ;}
 
+# The rfkill/radio-device toggle is kept as a fallback only (and for the
+# experimental unload_modules option). On mt76x2e a full radio teardown can
+# leave the AP running with weak TX/no association until a reboot.
 _wifi_rfkill_set_all_to()
 {
     local status="$1"
@@ -396,14 +399,76 @@ _wifi_rfkill_set_all_to()
 _wifi_rfkill_unblock_all() { _wifi_rfkill_set_all_to 0 ;}
 _wifi_rfkill_block_all()   { _wifi_rfkill_set_all_to 1 ;}
 
+_hostapd_ctrl_dir="/var/run/hostapd"
+
+# Prints: `phy0-ap0$'\n'phy1-ap0$'\n'`
+_wifi_get_hostapd_ifaces()
+{
+    local sock
+    for sock in "${_hostapd_ctrl_dir}"/*; do
+        [ -S "${sock}" ] || continue
+        [ "${sock##*/}" = "global" ] && continue
+        printf '%s\n' "${sock##*/}"
+    done
+}
+
+# Stop/start the AP BSS via hostapd without tearing down/reinitializing the
+# radio. Prints 0 on success, 2 if there is no hostapd control socket (or
+# hostapd_cli is missing), and 1 if a hostapd command failed.
+_wifi_hostapd_set_all_to()
+{
+    local action="$1"
+    local wanted="$2"
+    local iface state found=0
+
+    command -v hostapd_cli >/dev/null 2>&1 || return 2
+
+    # shellcheck disable=SC2046
+    for iface in $(_wifi_get_hostapd_ifaces)
+    do
+        found=1
+        state=$(hostapd_cli -p "${_hostapd_ctrl_dir}" -i "${iface}" status 2>/dev/null | sed -n 's/^state=//p')
+        [ "${state}" = "${wanted}" ] && continue
+        if ! hostapd_cli -p "${_hostapd_ctrl_dir}" -i "${iface}" "${action}" >/dev/null 2>&1
+        then
+            _log "warning" "hostapd_cli ${action} failed for '${iface}' (state: ${state:-unknown})"
+            return 1
+        fi
+    done
+
+    [ "${found}" -eq 1 ] || return 2
+    return 0
+}
+
+_wifi_set_all_aps()
+{
+    local action="$1"
+    local wanted="$2"
+    local rfkill_status="$3"
+    local rc=0
+
+    _wifi_hostapd_set_all_to "${action}" "${wanted}" || rc=$?
+
+    case "${rc}" in
+        0) return 0 ;;
+        2)
+            _log "notice" "hostapd control unavailable, falling back to radio ${action}"
+            _wifi_rfkill_set_all_to "${rfkill_status}"
+            ;;
+        *) return 1 ;;
+    esac
+}
+
 wifi_disable()
 {
     _crontab_rm_script_entries_by_arg "recheck"
     _cron_restart
-    _wifi_rfkill_block_all
     if _cfg_global_is_unload_modules_enabled
     then
+        _wifi_rfkill_block_all
         _unload_modules
+    else
+        _wifi_set_all_aps disable DISABLED 1
     fi
 }
 
@@ -479,8 +544,10 @@ wifi_enable()
     if _cfg_global_is_unload_modules_enabled
     then
         _load_modules
+        _wifi_rfkill_unblock_all
+    else
+        _wifi_set_all_aps enable ENABLED 0
     fi
-    _wifi_rfkill_unblock_all
 }
 
 wifi_startup()

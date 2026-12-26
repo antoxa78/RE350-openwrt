@@ -51,6 +51,47 @@ config schedule 'main'
 - Space: script/config ~2 KB; LuCI app ~10–20 KB compressed. Verify against
   final rootfs size.
 
+## v30 (flashed 2026-12-26; Wi-Fi Schedule hostapd control + sanitized public release)
+
+- Root cause: the schedule toggled `wireless.radio*.disabled` and called
+  `/sbin/wifi`, which tears down/reinitializes `mt76x2e`. After the overnight
+  off/on the 5 GHz AP came back `AP-ENABLED` but weak (scan ~17% vs ~80–90%)
+  with no association attempts from any client; reboot restored normal signal.
+- `files/usr/bin/wifi_schedule.sh` now disables/enables AP BSSes through
+  `hostapd_cli` (`disable`/`enable`, state-checked and idempotent) and leaves
+  the radio devices initialized. The old rfkill path remains only as a
+  fallback if hostapd control is unavailable, and for `unload_modules`.
+- `hostapd-utils` is added to `configs/re350-v1.diffconfig` for
+  `/usr/sbin/hostapd_cli`.
+- `files/etc/init.d/wifi_schedule` waits up to 10 s for the expected number of
+  hostapd control sockets before running `wifi_schedule.sh cron`, so boot-time
+  schedule application also avoids the full radio teardown.
+- `files/etc/uci-defaults/99-wifi-schedule-hostapd` re-enables radio devices
+  left disabled by the old schedule when the global schedule switch is on.
+- Bumped `files/etc/re350-version` to `v30`; local real-key v30 image built and
+  published to `images-custom/`: rootfs 2,565,948 B; factory 5,153,820 B;
+  sysupgrade 5,112,382 B; initramfs 4,963,095 B.
+  - factory SHA256 `f6608d211cbd2ce829ecad205c838f6c291b39d997bedd763bcdf2333983f6ad`
+  - sysupgrade SHA256 `a07a0f396fe186494ff014ba1b8242288dd74d611c6946e6cfaa1cb0dfd7af35`
+- Local real-key v30 image flashed with `--keep-settings`; live verification:
+  `/etc/re350-version` and `/rom/etc/re350-version` are `v30`, `hostapd_cli`
+  and the patched `wifi_schedule.sh`/init script are baked in `/rom`, the
+  preserved Wi-Fi Schedule and jobs remain enabled, AP is on channel 36/VHT80,
+  `forcestop`/`start` only log `AP-DISABLED`/`AP-ENABLED` (no `Tearing down
+  phy`/`Starting`), client reconnects with DHCP, and boot with the schedule
+  active leaves the AP enabled.
+- Sanitized public v30-public image built from `examples/wireless.example`
+  (key `CHANGE_ME_WIFI_KEY`), verified placeholder key only, real key absent,
+  empty dropbear directory, unset root password, `v30-public` version marker,
+  `hostapd-utils` in the manifest, and baked patched schedule files; published
+  to `images-public/*-custom-v30-public-*` and released on GitHub as
+  `v30-public`: public rootfs 2,566,124 B; factory 5,153,820 B; sysupgrade
+  5,112,382 B; initramfs 4,962,651 B.
+  - factory SHA256 `820b4ff09c8e63dd6eae310b79332738b48d97db7e31230999849ebdf8f9d84c`
+  - sysupgrade SHA256 `fec1ffdc90de97f18eb162cabaa69cbf647b665908bb470d34d91a1e757db52c`
+  - initramfs SHA256 `e57d3c1821538d0c23df2f07114a297394e31ea4feebb0bb3112bfccc995f660`
+- Published GitHub release `v30-public`.
+
 ## v14 verification checklist
 
 - Flash v14 and confirm both APs start.
@@ -534,13 +575,14 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v29** (flashed 2026-12-24; GitHub releases:
-  `v29-public` latest, with `v28-public`, `v27-public`, `v25-public`,
-  `v24-public`, `v21-public`, `v20-public` and `v19-public` kept on GitHub as
-  fallbacks). Local `images-custom/` keeps v29, v28, v27 and v25; local
-  `images-public/` keeps v29-public, v28-public, v27-public and v25-public.
-  Old local v11-v24/public binaries and manifests were removed during earlier
-  cleanup. The `images/` ImageBuilder baseline is retained.
+- Current image set: **custom v30** (flashed 2026-12-26; GitHub releases:
+  `v30-public` latest, with `v29-public`, `v28-public`, `v27-public`,
+  `v25-public`, `v24-public`, `v21-public`, `v20-public` and `v19-public` kept
+  on GitHub as fallbacks). Local `images-custom/` keeps v30, v29, v28, v27 and
+  v25; local `images-public/` keeps v30-public, v29-public, v28-public,
+  v27-public and v25-public. Old local v11-v24/public binaries and manifests
+  were removed during earlier cleanup. The `images/` ImageBuilder baseline is
+  retained.
 
 ## Included in v3 / v4
 

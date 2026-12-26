@@ -138,6 +138,7 @@ CONFIG_PACKAGE_libustream-mbedtls=m
 # CONFIG_PACKAGE_ppp-mod-pppoe is not set
 # CONFIG_PACKAGE_wpad-basic-mbedtls is not set
 CONFIG_PACKAGE_hostapd-mini=y
+CONFIG_PACKAGE_hostapd-utils=y
 
 # Keep the kernel defaults from the known-good v27 build: debug info and
 # kallsyms add ~1 MB to the kernel and would push the image over the slot.

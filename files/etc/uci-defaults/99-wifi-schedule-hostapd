@@ -1,0 +1,22 @@
+#!/bin/sh
+# Migrate the Wi-Fi Schedule from radio-device toggling to hostapd AP control.
+#
+# The old schedule blocked/unblocked wireless.radio*.disabled and ran
+# /sbin/wifi, which reinitialized the mt76x2e radio. That can leave the 5 GHz
+# AP running with weak TX/no association until a reboot. The schedule now
+# only stops/starts the AP BSS through hostapd_cli, so ensure the radio
+# devices are enabled once; the schedule will disable the APs via hostapd at
+# boot when the current time is outside an enabled window.
+
+[ -f /etc/config/wireless ] || exit 0
+[ "$(uci -q get "wifi_schedule.@global[0].enabled")" = "1" ] || exit 0
+
+fixed=0
+for radio in $(uci -q show wireless | awk -F= '$2 == "wifi-device" { n = split($1, a, "."); print a[n] }'); do
+	[ "$(uci -q get "wireless.${radio}.disabled")" = "1" ] || continue
+	uci set "wireless.${radio}.disabled='0'"
+	fixed=1
+done
+
+[ "${fixed}" -eq 0 ] || uci commit wireless
+exit 0
