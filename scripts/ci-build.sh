@@ -4,7 +4,7 @@ set -euo pipefail
 # CI/source build for TP-Link RE350 v1 custom OpenWrt image.
 # Produces sanitized public artifacts (example Wi-Fi key).
 
-OPENWRT_VERSION="${OPENWRT_VERSION:-25.12.6}"
+OPENWRT_VERSION="${OPENWRT_VERSION:-25.12.7}"
 OPENWRT_GIT_REF="${OPENWRT_GIT_REF:-v${OPENWRT_VERSION}}"
 BUILD_DIR="${BUILD_DIR:-$PWD/build/openwrt-src}"
 CUSTOM_VERSION="${CUSTOM_VERSION:-ci}"

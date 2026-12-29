@@ -59,8 +59,8 @@ jobs:
             ver="ci-${short_sha}"
           fi
           echo "version=${ver}" >> "$GITHUB_OUTPUT"
-          echo "openwrt_version=25.12.6" >> "$GITHUB_OUTPUT"
-          echo "openwrt_ref=v25.12.6" >> "$GITHUB_OUTPUT"
+          echo "openwrt_version=25.12.7" >> "$GITHUB_OUTPUT"
+          echo "openwrt_ref=v25.12.7" >> "$GITHUB_OUTPUT"
 
       - name: Cache OpenWrt downloads
         uses: actions/cache@v4

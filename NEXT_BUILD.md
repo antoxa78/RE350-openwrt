@@ -51,6 +51,92 @@ config schedule 'main'
 - Space: script/config ~2 KB; LuCI app ~10–20 KB compressed. Verify against
   final rootfs size.
 
+## v32 (flashed 2026-12-29; fixes for v31 boot/schedule/clock issues)
+
+- Fixed `files/usr/sbin/lan-fallback` executable mode (100644 → 100755).
+  v21-v31 images installed it non-executable, so `S19lan-fallback` logged
+  `Permission denied` twice at boot and neither the fallback preparation nor
+  the upstream watchdog ran.
+- `files/usr/bin/wifi_schedule.sh`: `hostapd_cli enable/disable` exits 0 even
+  when hostapd replies `FAIL`; the script now verifies the reply is `OK`,
+  logs failures, and propagates non-zero status from `main` and
+  `wifi_soft_disable`. Disabled-schedule startup still returns 0. Mock tests
+  verified `OK` → rc 0 and `FAIL` → rc 1 (hostapd_cli exit 1 also rc 1).
+- Added `files/etc/hotplug.d/ntp/10-restart-cron`: restarts cron after an NTP
+  `step`, avoiding BusyBox crond's large `time disparity` skip on first boot
+  sync.
+- Sanitized public v32-public published to `images-public/`: rootfs 2,589,040
+  B; factory 5,287,857 B; sysupgrade 5,308,990 B; initramfs 5,114,549 B.
+  - factory SHA256 `eb32fb7d26f7a488e898abc780a3d5511c6bba75c87781b1371aa15645d728c1`
+  - sysupgrade SHA256 `0e09ee257f0d900c353c7ac184d327e17483cdcc76da492e9a1aad2dc14e5a6c`
+  - initramfs SHA256 `9fdd0e60c06ce0ac02068776ed210d7cf2db26a0280189b14037d283bb29a433`
+- Local real-key v32 published to `images-custom/`: rootfs 2,588,904 B;
+  factory 5,287,857 B; sysupgrade 5,308,990 B; initramfs 5,114,689 B.
+  - factory SHA256 `b024473d9daba3cbc6e606f87cb8013de93567e71b726d9b412fa8f5db7fddfc`
+  - sysupgrade SHA256 `f0f89cda08591de6da30d6beb126b5e087bd805526c124187646cabbd47d18f0`
+  - initramfs SHA256 `57a72661c9ebffad6d4b2a2191c474b9244f2a77110e753968ffabe2fb9fbb02`
+- Local real-key v32 flashed over SSH with `--keep-settings` (192.168.1.3);
+  live verification: `/etc/re350-version` and `/rom/etc/re350-version` are
+  `v32`; `/rom/usr/sbin/lan-fallback` is `0755` and
+  `/usr/sbin/lan-fallback prepare` returns 0; boot log shows
+  `lan-fallback: upstream DHCP lease present; using DHCP` with no permission
+  errors; NTP hotplug hook present and cron restarted cleanly after the clock
+  step with no time-disparity message; 5 GHz AP enabled on channel 36 with a
+  client; schedule/cron preserved.
+- Sanitized public v32-public verified placeholder `CHANGE_ME_WIFI_KEY` only,
+  real key absent, empty dropbear directory, unset root password, `v32-public`
+  marker, and fixed `lan-fallback`, `wifi_schedule.sh` and NTP hook baked in.
+  Manifest package names remain identical to v30/v31. GitHub release
+  `v32-public` not yet published.
+- Removed all remaining OpenWrt 25.12.6 artifacts on 2026-12-29: old
+  `images-custom/` and `images-public/` v25/v27-v30 images and manifests,
+  their `sha256sums` entries, and the old `images/` 25.12.6 ImageBuilder
+  baseline (`profiles.json`, `sha256sums`, images, manifest, BOM), plus the
+  cached `build/openwrt-25.12.6.tar.gz` source archive. Script defaults now
+  point to the v32 image; `images/` is empty and can be rebuilt with
+  `scripts/build-minimal-image.sh`.
+
+## v31 (flashed 2026-12-29; OpenWrt 25.12.7 upgrade + sanitized public image)
+
+- Upgraded the build base from OpenWrt 25.12.6 to 25.12.7
+  (`r33553-be3d18fc70`): Linux 6.12.122, mac80211 6.18.67, hostapd/uhttpd
+  security fixes, dropbear 2026.95, BusyBox `udhcpc`/`tar` security fixes,
+  procd hotplug sandbox-escape fixes, mbedTLS 3.6.8 and iwinfo fixes. No new
+  mt76 changes affect the RE350 mt7603/mt76x2 drivers beyond the existing r13
+  backports.
+- Bumped default OpenWrt version to `25.12.7` (`v25.12.7` ref) in
+  `scripts/ci-build.sh`, `scripts/build-minimal-image.sh` and
+  `.github/workflows/build.yml`, and `files/etc/re350-version` to `v31`.
+- Package set, configuration and patches are unchanged from v30: the v31
+  manifest has the same package names as v30 (only versions updated), and the
+  local and public manifests are identical. `dnsmasq`/`odhcpd`, firewall and
+  PPP remain excluded.
+- Local real-key v31 image built from the same source tree and published to
+  `images-custom/`: rootfs 2,588,492 B; factory 5,287,857 B; sysupgrade
+  5,308,990 B; initramfs 5,114,780 B.
+  - factory SHA256 `d092163296bfe2361d83e4db30b35d0d532445b6979c92e6545f2650d94566d1`
+  - sysupgrade SHA256 `9db91bc0afd683fe0efa8841009291d298a9c4d3097c99934f8f73a283dfddbc`
+  - initramfs SHA256 `c10b78a898dd780e7eee279ebaf58c8b4b4eba0ec3495272884c5b9c9907852c`
+- Sanitized public v31-public image built from `examples/wireless.example`
+  (key `CHANGE_ME_WIFI_KEY`), verified placeholder key only, real key absent,
+  empty dropbear directory, unset root password, `v31-public` version marker,
+  `hostapd-utils` in the manifest, and baked patched schedule files; published
+  to `images-public/*-custom-v31-public-*`: public rootfs 2,588,648 B; factory
+  5,287,857 B; sysupgrade 5,308,990 B; initramfs 5,115,248 B.
+  - factory SHA256 `9e45a98da8b8eb2b99d6223e4222d2700e64a311fa949f73f386d59f452a951f`
+  - sysupgrade SHA256 `a65005097703bb21e2e2679dc202f6b9a294ffc460ec75e835f9d2e26507d92a`
+  - initramfs SHA256 `b9a3b427fca37d058e749923ff84e1f197c7757cf277271b0e481830a9dd4f47`
+- Local real-key v31 image flashed over SSH with `--keep-settings`
+  (`192.168.1.3`); live verification: `/etc/re350-version` and
+  `/rom/etc/re350-version` are `v31`, release `25.12.7 r33553-be3d18fc70`,
+  kernel 6.12.122, `hostapd_cli` and patched `wifi_schedule.sh` baked in
+  `/rom`, preserved wireless config retained (`radio0` disabled, 5 GHz
+  channel 36/VHT80 AP up), Wi-Fi Schedule entries and global switch retained,
+  and `hostapd`/`netifd`/`uhttpd`/`dropbear` running normally. Only the known
+  PCIe BAR and `EOPNOTSUPP (-122)` log lines remain.
+- Sanitized public `v31-public` image built and verified locally; GitHub
+  release `v31-public` not yet published.
+
 ## v30 (flashed 2026-12-26; Wi-Fi Schedule hostapd control + sanitized public release)
 
 - Root cause: the schedule toggled `wireless.radio*.disabled` and called
@@ -575,14 +661,15 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v30** (flashed 2026-12-26; GitHub releases:
-  `v30-public` latest, with `v29-public`, `v28-public`, `v27-public`,
+- Current image set: **custom v32** (flashed 2026-12-29; `v32-public` built in
+  `images-public/`, while the latest GitHub release is still `v30-public`, with
+  `v29-public`, `v28-public`, `v27-public`,
   `v25-public`, `v24-public`, `v21-public`, `v20-public` and `v19-public` kept
-  on GitHub as fallbacks). Local `images-custom/` keeps v30, v29, v28, v27 and
-  v25; local `images-public/` keeps v30-public, v29-public, v28-public,
-  v27-public and v25-public. Old local v11-v24/public binaries and manifests
-  were removed during earlier cleanup. The `images/` ImageBuilder baseline is
-  retained.
+  on GitHub as fallbacks). Local `images-custom/` keeps v32 and v31 (both
+  OpenWrt 25.12.7); local `images-public/` keeps v32-public and v31-public.
+  All local OpenWrt 25.12.6 images/manifests and the old `images/` 25.12.6
+  ImageBuilder baseline were removed on 2026-12-29; `images/` is empty and can
+  be rebuilt with `scripts/build-minimal-image.sh`.
 
 ## Included in v3 / v4
 

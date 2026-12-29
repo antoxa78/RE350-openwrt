@@ -419,7 +419,7 @@ _wifi_hostapd_set_all_to()
 {
     local action="$1"
     local wanted="$2"
-    local iface state found=0
+    local iface state response found=0
 
     command -v hostapd_cli >/dev/null 2>&1 || return 2
 
@@ -429,11 +429,21 @@ _wifi_hostapd_set_all_to()
         found=1
         state=$(hostapd_cli -p "${_hostapd_ctrl_dir}" -i "${iface}" status 2>/dev/null | sed -n 's/^state=//p')
         [ "${state}" = "${wanted}" ] && continue
-        if ! hostapd_cli -p "${_hostapd_ctrl_dir}" -i "${iface}" "${action}" >/dev/null 2>&1
+        # hostapd_cli exits 0 even when hostapd replies FAIL, so check the
+        # response as well (enable/disable reply OK on success).
+        if ! response=$(hostapd_cli -p "${_hostapd_ctrl_dir}" -i "${iface}" "${action}" 2>&1)
         then
             _log "warning" "hostapd_cli ${action} failed for '${iface}' (state: ${state:-unknown})"
             return 1
         fi
+        response=$(printf '%s' "${response}" | tr -d '\r\n')
+        case "${response}" in
+            OK) ;;
+            *)
+                _log "warning" "hostapd_cli ${action} failed for '${iface}' (state: ${state:-unknown}, reply: ${response:-empty})"
+                return 1
+                ;;
+        esac
     done
 
     [ "${found}" -eq 1 ] || return 2
@@ -516,6 +526,7 @@ wifi_soft_disable()
 
     _crontab_rm_script_entries_by_arg "recheck"
 
+    local rc=0
     if [ "${has_assoc}" = "false" ]
     then
         if _cfg_can_wifi_run_now
@@ -523,7 +534,7 @@ wifi_soft_disable()
             _log "info" "Do not disable wifi since there is an allow timewindow, skip rechecking."
         else
             _log "notice" "No stations associated, disable wifi."
-            wifi_disable
+            wifi_disable || rc=$?
         fi
     else
         _log "notice" "Could not disable wifi due to associated stations, retrying..."
@@ -535,6 +546,7 @@ wifi_soft_disable()
     fi
 
     _cron_restart
+    return "${rc}"
 }
 
 wifi_enable()
@@ -552,7 +564,7 @@ wifi_enable()
 
 wifi_startup()
 {
-    _cfg_global_is_enabled || return
+    _cfg_global_is_enabled || return 0
 
     if _cfg_can_wifi_run_now
     then
@@ -599,23 +611,24 @@ main() {
     _log "info" "${SCRIPT}" "$@"
     lock "${LOCKFILE}"
 
+    local rc=0
     case "$1" in
         cron)
             _crontab_reset_from_cfg
             _cron_restart
-            wifi_startup
+            wifi_startup || rc=$?
             ;;
-        start) wifi_enable ;;
-        startup) wifi_startup ;;
-        forcestop) wifi_disable ;;
-        stop) wifi_soft_disable ;;
-        recheck) wifi_soft_disable ;;
-        getmodules) get_module_list ;;
-        savemodules) save_module_list_uci ;;
+        start) wifi_enable || rc=$? ;;
+        startup) wifi_startup || rc=$? ;;
+        forcestop) wifi_disable || rc=$? ;;
+        stop) wifi_soft_disable || rc=$? ;;
+        recheck) wifi_soft_disable || rc=$? ;;
+        getmodules) get_module_list || rc=$? ;;
+        savemodules) save_module_list_uci || rc=$? ;;
         help|--help|-h|*) usage ;;
     esac
 
-    _exit 0
+    _exit "${rc}"
 }
 
 main "${@}"

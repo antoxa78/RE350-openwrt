@@ -1,0 +1,7 @@
+#!/bin/sh
+# BusyBox crond skips a minute and logs a large "time disparity" when NTP
+# steps the clock (common on the first sync after boot). Restart cron after a
+# step so scheduled jobs use the corrected clock immediately.
+
+[ "$ACTION" = "step" ] || exit 0
+/etc/init.d/cron restart >/dev/null 2>&1

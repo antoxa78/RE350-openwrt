@@ -11,7 +11,7 @@
 #
 set -euo pipefail
 
-VERSION="${OPENWRT_VERSION:-25.12.6}"
+VERSION="${OPENWRT_VERSION:-25.12.7}"
 TARGET="ramips/mt7621"
 PROFILE="tplink_re350-v1"
 IB_NAME="openwrt-imagebuilder-${VERSION}-ramips-mt7621.Linux-x86_64"
