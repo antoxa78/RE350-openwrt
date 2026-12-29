@@ -7,7 +7,7 @@ r13 backports as v30, plus fixes for the v31 issues found during hardware
 checks: executable `lan-fallback`, hostapd `FAIL` detection in
 `wifi_schedule.sh`, and cron restart after an NTP clock step. Local real-key
 `v32` and sanitized `v32-public` images are built in `images-custom/` and
-`images-public/`; `v30-public` remains the latest GitHub release.**
+`images-public/`; `v32-public` is the latest GitHub release.**
 
 v21 changes the LAN from the fixed `192.168.1.250/24` address to a DHCP client on `br-lan`
 (hostname `re350`). With an Ethernet uplink, the extender receives an address,
@@ -30,7 +30,7 @@ default), on top of v16's management OOM protection, uhttpd limits, 2.4 GHz
 channel 9/HT40, 5 GHz channel 36/VHT40, 32 KB logging, and package trims. NTP
 syncs at boot and after reboot; the v12 beacon-timer fix, stable AP netdev
 names, and manual-only mt7603 recovery remain. The latest sanitized image is
-published as GitHub release `v30-public`.**
+published as GitHub release `v32-public`.**
 
 v21 was flashed with **Keep settings** on 2026-12-08. The live LAN moved from
 static `192.168.1.250/24` to DHCP. On the current main router

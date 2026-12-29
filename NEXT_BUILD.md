@@ -86,8 +86,9 @@ config schedule 'main'
 - Sanitized public v32-public verified placeholder `CHANGE_ME_WIFI_KEY` only,
   real key absent, empty dropbear directory, unset root password, `v32-public`
   marker, and fixed `lan-fallback`, `wifi_schedule.sh` and NTP hook baked in.
-  Manifest package names remain identical to v30/v31. GitHub release
-  `v32-public` not yet published.
+  Manifest package names remain identical to v30/v31. Published GitHub
+  release `v32-public` with the sanitized images, manifest, `VERSION` and
+  `sha256sums`.
 - Removed all remaining OpenWrt 25.12.6 artifacts on 2026-12-29: old
   `images-custom/` and `images-public/` v25/v27-v30 images and manifests,
   their `sha256sums` entries, and the old `images/` 25.12.6 ImageBuilder
@@ -661,12 +662,12 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v32** (flashed 2026-12-29; `v32-public` built in
-  `images-public/`, while the latest GitHub release is still `v30-public`, with
-  `v29-public`, `v28-public`, `v27-public`,
-  `v25-public`, `v24-public`, `v21-public`, `v20-public` and `v19-public` kept
-  on GitHub as fallbacks). Local `images-custom/` keeps v32 and v31 (both
-  OpenWrt 25.12.7); local `images-public/` keeps v32-public and v31-public.
+- Current image set: **custom v32** (flashed 2026-12-29; published as GitHub
+  release `v32-public`, with `v30-public`, `v29-public`, `v28-public`,
+  `v27-public`, `v25-public`, `v24-public`, `v21-public`, `v20-public` and
+  `v19-public` kept on GitHub as fallbacks; `v31-public` was not released).
+  Local `images-custom/` keeps v32 and v31 (both OpenWrt 25.12.7); local
+  `images-public/` keeps v32-public and v31-public.
   All local OpenWrt 25.12.6 images/manifests and the old `images/` 25.12.6
   ImageBuilder baseline were removed on 2026-12-29; `images/` is empty and can
   be rebuilt with `scripts/build-minimal-image.sh`.
