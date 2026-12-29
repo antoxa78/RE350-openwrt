@@ -151,8 +151,7 @@ or **checked** to preserve an existing overlay (for example, a device with
   - `/etc/hotplug.d/ntp/10-restart-cron` restarts cron after an NTP clock
     step, avoiding BusyBox crond's large time-disparity skip on first sync.
   - Flashed on the local repeater with **Keep settings** on 2026-12-29 and
-    verified live; `v32-public` is built in `images-public/` but not yet
-    published as a GitHub release.
+    verified live; published as GitHub release `v32-public`.
 - v31 upgrades the base to OpenWrt 25.12.7 (`r33553-be3d18fc70`, Linux
   6.12.122, mac80211 6.18.67), including uhttpd, hostapd, dropbear, BusyBox,
   procd and mbedTLS security fixes. The package set, configuration and mt76
@@ -284,8 +283,8 @@ scripts/publish-images.sh v32
   tree's `files/etc/config/wireless`, rebuilding, copying the artifacts to
   `images-public/` with the `-public` suffix, then restoring the real
   `files/etc/config/wireless`. The current public image is `v32-public` in
-  `images-public/` (built 2026-12-29); the latest published GitHub release is
-  `v30-public`.
+  `images-public/` (built 2026-12-29); it is published as GitHub release
+  `v32-public`.
 
 ## What is included
 
