@@ -64,6 +64,9 @@ apply_patch "$ROOT/patches/0004-luci-setpassword-timeout.patch" 0
 # Target patch
 apply_patch "$ROOT/patches/0005-ramips-re350-fix-led-netdev-names.patch" 1
 
+# OpenWrt wifi-scripts patch (post-25.12.7 fix from openwrt-25.12)
+apply_patch "$ROOT/patches/0006-wifi-scripts-emit-a-raw-64-hex-PSK-unquoted-for-station-mode.patch" 1
+
 # mt76 patches: copy into package patch dir (applied during package build)
 mkdir -p package/kernel/mt76/patches
 for p in "$ROOT"/patches/0077-*.patch "$ROOT"/patches/0078-*.patch "$ROOT"/patches/02*.patch; do
@@ -73,7 +76,7 @@ done
 
 # Ensure mt76 package release matches repo (backport series marker)
 if grep -q '^PKG_RELEASE:=' package/kernel/mt76/Makefile; then
-	sed -i 's/^PKG_RELEASE:=.*/PKG_RELEASE:=13/' package/kernel/mt76/Makefile
+	sed -i 's/^PKG_RELEASE:=.*/PKG_RELEASE:=14/' package/kernel/mt76/Makefile
 fi
 
 echo "==> Installing files overlay (sanitized wireless config)"

@@ -51,6 +51,63 @@ config schedule 'main'
 - Space: script/config ~2 KB; LuCI app ~10–20 KB compressed. Verify against
   final rootfs size.
 
+## v33 (flashed 2027-01-01; OpenWrt 25.12.7 + post-release fixes, mt76 r14)
+
+- OpenWrt base/package set unchanged from v32: v25.12.7
+  (`r33553-be3d18fc70`, Linux 6.12.122, mac80211 6.18.67). No newer stable
+  OpenWrt release or 25.12.8 tag exists yet.
+- Added `patches/0006-wifi-scripts-emit-a-raw-64-hex-PSK-unquoted-for-station-mode.patch`
+  (upstream `openwrt-25.12` commit `c1ce215`, main `5b47cec`): station-mode
+  64-hex raw PSK is emitted unquoted instead of a 64-char quoted passphrase
+  rejected by wpa_supplicant. Relevant to same-subnet repeater mode.
+- Added targeted mt76 backports `patches/0248`-`0258` and bumped
+  `kmod-mt76` to r14:
+  - `0248` (`aa7fc239`) check the PN of a BA-session frame at reorder release
+  - `0249` (`112d59c5`) take remaining wcids off `sta_poll_list` at reset
+  - `0250` (`2c2df658`, adapted to per-phy `tx_lock`) take remaining wcids
+    off `phy->tx_list` at reset
+  - `0251` (`9f1be1ae`, adapted) set up pairwise RX PN state under `rx_lock`
+  - `0252` (backport of `f79265b4` + `cafd1aa8`) keep RX replay counters per
+    group key id/TID in the station vif and check group frames against their
+    key counters
+  - `0253` (`3a3300d4`) mt76x02: check RX PN of group addressed frames
+  - `0254` (`d5d79625`) mt7603: check RX PN of group addressed frames
+  - `0255` (`5883ff8c`) fix MTD reference leak in `mt76_get_of_data_from_mtd`
+  - `0256` (`67c4a20a`) use `IS_REACHABLE(CONFIG_MTD)` for MTD EEPROM lookup
+  - `0257` (`b94b75e4`) fix of_node reference leak in
+    `mt76_get_rate_power_limits`
+  - `0258` (`88c4e1ba`) put band node when MAC address loop ends early
+- All new mt76 patches apply cleanly in sequence to the v32 mt76 tree; all
+  51 compiled mt76 objects build with the cross compiler (including all
+  mt7603/mt76x02/mt76x2 files).
+- Local real-key `v33` built and published to `images-custom/`: rootfs
+  2,589,236 B; factory 5,287,857 B; sysupgrade 5,308,990 B; initramfs
+  5,114,884 B.
+  - factory SHA256 `5a80563f9886ed958bc30cd8526ee2017a055db83f8dc36b276a2c9cf90217b6`
+  - sysupgrade SHA256 `70e90800fe723af3cdd3eb75d1005686344b1323d3cd422b5c1b402d8c8125d8`
+  - initramfs SHA256 `4a99588a0537e66abdc66a2a9aa06b966244747109cdd03c002d8dec5baa1c16`
+- Sanitized public `v33-public` built and published to `images-public/`:
+  rootfs 2,589,400 B; factory 5,287,857 B; sysupgrade 5,308,990 B; initramfs
+  5,116,112 B.
+  - factory SHA256 `236dd03322006f84f7ba83823db18352d0f9d6e2c82f3b3314b794e821494cdf`
+  - sysupgrade SHA256 `2e3ddd9a54f1c4599d7d74784fdf6f59a084a1d5882b7fd271b956f2060a78e4`
+  - initramfs SHA256 `aa4bc1fa1d44a6503d3f3ebc69b52a8a0d4b8f54c188d02a6ed577141933a117`
+- Sanitized verifier: placeholder `CHANGE_ME_WIFI_KEY` only, real key absent,
+  empty dropbear directory, unset root password (`root:::0:99999:7:::`),
+  `v33-public` marker, executable `lan-fallback`, NTP restart hook, the
+  `wifi-scripts` 64-hex PSK fix in `supplicant.uc`, and `kmod-mt76* ... r14`
+  in the manifest.
+- Local real-key v33 flashed over SSH with `--keep-settings`
+  (`192.168.1.3`); live verification: `/etc/re350-version` and
+  `/rom/etc/re350-version` are `v33`; release `25.12.7 r33553-be3d18fc70`;
+  kernel 6.12.122; `/usr/share/ucode/wifi/supplicant.uc` contains the 64-hex
+  PSK fix; `lan-fallback prepare` returns 0; `hostapd`, `netifd`, `uhttpd`,
+  `dropbear`, `ntpd` and `crond` running; preserved 5 GHz AP on channel
+  36/VHT80 (`OpenWRT_5.0GHz`, radio0 preserved disabled); no new warnings or
+  errors in `logread`.
+- Published GitHub release `v33-public` with the sanitized images, manifest,
+  `VERSION` and `sha256sums`.
+
 ## v32 (flashed 2026-12-29; fixes for v31 boot/schedule/clock issues)
 
 - Fixed `files/usr/sbin/lan-fallback` executable mode (100644 → 100755).
@@ -654,6 +711,13 @@ v21:
 - `patches/0002-luci-flash-reconnect.patch` — make the LuCI sysupgrade
   reconnect use the current host instead of hardcoded `192.168.1.1`/`openwrt.lan`.
   Included in custom **v3**.
+- `patches/0006-wifi-scripts-emit-a-raw-64-hex-PSK-unquoted-for-station-mode.patch`
+  — post-25.12.7 stable fix (`c1ce215`) making a 64-hex raw PSK work in
+  station/repeater mode (emitted unquoted). Included in custom **v33**.
+- `patches/0248`-`0258` — targeted mt76 backports (`kmod-mt76` r14):
+  BA-session PN check at reorder release, reset wcid list cleanup, RX PN setup
+  locking, per-key GTK replay counters for mt7603/mt76x02, and MTD/of_node
+  reference leak fixes. Included in custom **v33**.
 
 ## Versioned images
 
@@ -662,12 +726,13 @@ v21:
   `openwrt-<openwrt-version>-custom-<n>-ramips-mt7621-tplink_re350-v1-*`
 - `images-custom/VERSION` records the OpenWrt version/code, custom build
   number and build date.
-- Current image set: **custom v32** (flashed 2026-12-29; published as GitHub
-  release `v32-public`, with `v30-public`, `v29-public`, `v28-public`,
-  `v27-public`, `v25-public`, `v24-public`, `v21-public`, `v20-public` and
-  `v19-public` kept on GitHub as fallbacks; `v31-public` was not released).
-  Local `images-custom/` keeps v32 and v31 (both OpenWrt 25.12.7); local
-  `images-public/` keeps v32-public and v31-public.
+- Current image set: **custom v33** (flashed 2027-01-01 on OpenWrt 25.12.7;
+  sanitized `v33-public` published as GitHub release). `v32-public` and earlier
+  `v30-public`, `v29-public`, `v28-public`, `v27-public`, `v25-public`,
+  `v24-public`, `v21-public`, `v20-public`, `v19-public` remain on GitHub as
+  fallbacks; `v31-public` was not released. Local `images-custom/` keeps v33
+  and v32 (both OpenWrt 25.12.7; v31 local copy removed); local
+  `images-public/` keeps v33-public, v32-public and v31-public.
   All local OpenWrt 25.12.6 images/manifests and the old `images/` 25.12.6
   ImageBuilder baseline were removed on 2026-12-29; `images/` is empty and can
   be rebuilt with `scripts/build-minimal-image.sh`.

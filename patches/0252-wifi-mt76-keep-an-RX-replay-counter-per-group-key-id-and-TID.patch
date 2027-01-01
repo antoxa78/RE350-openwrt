@@ -1,0 +1,273 @@
+From f79265b490bd862ce5d078103e40531d65e44255 Mon Sep 17 00:00:00 2001
+From: Felix Fietkau <nbd@nbd.name>
+Date: Thu, 26 Nov 2026 19:23:00 +0100
+Subject: [PATCH] wifi: mt76: keep an RX replay counter per group key id and
+ TID
+
+Backport of the upstream per-key GTK replay-counter series
+(f79265b490 and cafd1aa880) to the 25.12/6.12 mt76 tree.
+
+Where mt76 strips the IV of a decrypted frame, mac80211 leaves its PN
+check to mt76_check_ccmp_pn(). That function uses per-TID counters that
+all keys of the wcid share. After a GTK rekey, frames of the new key
+thus read as replays until their PN passes that of the old key.
+
+Keep counters per group key id and TID in the vif of a station
+interface, and check a group addressed frame that a driver marks with
+its key id against them. Other interface types need none: an AP
+receives nothing under its own group key, and each IBSS or mesh peer
+has a group key of its own.
+
+Also check a group frame only against the counters of its key, leave
+the pairwise replay state of a wcid alone when a driver installs a
+group key on it, and set the RX PN state under rx_lock.
+---
+ mac80211.c | 92 ++++++++++++++++++++++++++++++++++++++++++++++--------
+ mt76.h     | 39 ++++++++++++++++++++++-
+ 2 files changed, 117 insertions(+), 14 deletions(-)
+
+diff --git a/mac80211.c b/mac80211.c
+index 2260ed3..16973b4 100644
+--- a/mac80211.c
++++ b/mac80211.c
+@@ -1208,10 +1208,43 @@ out:
+ }
+ EXPORT_SYMBOL_GPL(mt76_get_survey);
+ 
++static void
++mt76_key_rx_pn_get(struct ieee80211_key_conf *key, int tid, u8 *pn)
++{
++	struct ieee80211_key_seq seq;
++
++	ieee80211_get_key_rx_seq(key, tid, &seq);
++	if (key->cipher == WLAN_CIPHER_SUITE_GCMP ||
++	    key->cipher == WLAN_CIPHER_SUITE_GCMP_256)
++		memcpy(pn, seq.gcmp.pn, sizeof(seq.gcmp.pn));
++	else
++		memcpy(pn, seq.ccmp.pn, sizeof(seq.ccmp.pn));
++}
++
++static void
++mt76_wcid_group_key_setup(struct mt76_wcid *wcid,
++			  struct ieee80211_key_conf *key)
++{
++	struct mt76_rx_group_pn *group_pn = wcid->rx_group_pn;
++	int i;
++
++	if (!group_pn || key->keyidx >= ARRAY_SIZE(group_pn->pn))
++		return;
++
++	if (!mt76_key_has_rx_pn(key)) {
++		group_pn->key_mask &= ~BIT(key->keyidx);
++		return;
++	}
++
++	for (i = 0; i < IEEE80211_NUM_TIDS; i++)
++		mt76_key_rx_pn_get(key, i, group_pn->pn[key->keyidx][i]);
++
++	group_pn->key_mask |= BIT(key->keyidx);
++}
++
+ void mt76_wcid_key_setup(struct mt76_dev *dev, struct mt76_wcid *wcid,
+ 			 struct ieee80211_key_conf *key)
+ {
+-	struct ieee80211_key_seq seq;
+ 	int i;
+ 
+ 	wcid->rx_check_pn = false;
+@@ -1219,7 +1252,12 @@ void mt76_wcid_key_setup(struct mt76_dev *dev, struct mt76_wcid *wcid,
+ 	if (!key)
+ 		return;
+ 
+-	if (key->cipher != WLAN_CIPHER_SUITE_CCMP)
++	if (!(key->flags & IEEE80211_KEY_FLAG_PAIRWISE)) {
++		mt76_wcid_group_key_setup(wcid, key);
++		return;
++	}
++
++	if (!mt76_key_has_rx_pn(key))
+ 		return;
+ 
+ 	wcid->rx_check_pn = true;
+@@ -1227,17 +1265,13 @@ void mt76_wcid_key_setup(struct mt76_dev *dev, struct mt76_wcid *wcid,
+ 	spin_lock_bh(&dev->rx_lock);
+ 
+ 	/* data frame */
+-	for (i = 0; i < IEEE80211_NUM_TIDS; i++) {
+-		ieee80211_get_key_rx_seq(key, i, &seq);
+-		memcpy(wcid->rx_key_pn[i], seq.ccmp.pn, sizeof(seq.ccmp.pn));
+-	}
++	for (i = 0; i < IEEE80211_NUM_TIDS; i++)
++		mt76_key_rx_pn_get(key, i, wcid->rx_key_pn[i]);
+ 
+ 	/* robust management frame */
+-	ieee80211_get_key_rx_seq(key, -1, &seq);
+-	memcpy(wcid->rx_key_pn[i], seq.ccmp.pn, sizeof(seq.ccmp.pn));
++	mt76_key_rx_pn_get(key, -1, wcid->rx_key_pn[i]);
+ 
+ 	spin_unlock_bh(&dev->rx_lock);
+-
+ }
+ EXPORT_SYMBOL(mt76_wcid_key_setup);
+ 
+@@ -1328,12 +1362,24 @@ mt76_rx_convert(struct mt76_dev *dev, struct sk_buff *skb,
+ 	*hw = mt76_phy_hw(dev, mstat.phy_idx);
+ }
+ 
++static u8 *
++mt76_rx_group_pn(struct mt76_rx_status *status, int security_idx)
++{
++	struct mt76_rx_group_pn *group_pn = status->wcid->rx_group_pn;
++
++	if (!group_pn || !(group_pn->key_mask & BIT(status->key_id)))
++		return NULL;
++
++	return group_pn->pn[status->key_id][security_idx];
++}
++
+ void mt76_check_ccmp_pn(struct sk_buff *skb)
+ {
+ 	struct mt76_rx_status *status = (struct mt76_rx_status *)skb->cb;
+ 	struct mt76_wcid *wcid = status->wcid;
+ 	struct ieee80211_hdr *hdr;
+ 	int security_idx;
++	u8 *rx_pn;
+ 	int ret;
+ 
+ 	if (!(status->flag & RX_FLAG_DECRYPTED))
+@@ -1345,7 +1391,7 @@ void mt76_check_ccmp_pn(struct sk_buff *skb)
+ 	if (status->skip_pn_check)
+ 		return;
+ 
+-	if (!wcid || !wcid->rx_check_pn)
++	if (!wcid || (!status->group && !wcid->rx_check_pn))
+ 		return;
+ 
+ 	security_idx = status->qos_ctl & IEEE80211_QOS_CTL_TID_MASK;
+@@ -1363,6 +1409,18 @@ void mt76_check_ccmp_pn(struct sk_buff *skb)
+ 			return;
+ 	}
+ 
++	/* IEEE 802.11-2020, 12.5.3.4.4 "PN and replay detection" c):
++	 *
++	 * the recipient shall maintain a single replay counter for received
++	 * individually addressed robust Management frames that are received
++	 * with the To DS subfield equal to 0, [...]
++	 */
++	/* an encrypted group addressed Management frame is a mesh group
++	 * privacy Action frame, and a mesh vif keeps no group counters
++	 */
++	if (status->group && ieee80211_is_mgmt(hdr->frame_control))
++		return;
++
+ 	/* IEEE 802.11-2020, 12.5.3.4.4 "PN and replay detection" c):
+ 	 *
+ 	 * the recipient shall maintain a single replay counter for received
+@@ -1374,15 +1432,22 @@ void mt76_check_ccmp_pn(struct sk_buff *skb)
+ 		security_idx = IEEE80211_NUM_TIDS;
+ 
+ skip_hdr_check:
++	if (status->group) {
++		rx_pn = mt76_rx_group_pn(status, security_idx);
++	} else {
++		rx_pn = wcid->rx_key_pn[security_idx];
++	}
++	if (!rx_pn)
++		return;
++
+ 	BUILD_BUG_ON(sizeof(status->iv) != sizeof(wcid->rx_key_pn[0]));
+-	ret = memcmp(status->iv, wcid->rx_key_pn[security_idx],
+-		     sizeof(status->iv));
++	ret = memcmp(status->iv, rx_pn, sizeof(status->iv));
+ 	if (ret <= 0) {
+ 		status->flag |= RX_FLAG_ONLY_MONITOR;
+ 		return;
+ 	}
+ 
+-	memcpy(wcid->rx_key_pn[security_idx], status->iv, sizeof(status->iv));
++	memcpy(rx_pn, status->iv, sizeof(status->iv));
+ 
+ 	if (status->flag & RX_FLAG_IV_STRIPPED)
+ 		status->flag |= RX_FLAG_PN_VALIDATED;
+@@ -1780,6 +1845,7 @@ void mt76_wcid_init(struct mt76_wcid *wcid, u8 band_idx)
+ {
+ 	wcid->hw_key_idx = -1;
+ 	wcid->phy_idx = band_idx;
++	wcid->rx_group_pn = NULL;
+ 
+ 	INIT_LIST_HEAD(&wcid->tx_list);
+ 	skb_queue_head_init(&wcid->tx_pending);
+diff --git a/mt76.h b/mt76.h
+index b304062..32f4223 100644
+--- a/mt76.h
++++ b/mt76.h
+@@ -388,6 +388,11 @@ DECLARE_EWMA(signal, 10, 8);
+ #define MT_WCID_TX_INFO_TXPWR_ADJ	GENMASK(25, 18)
+ #define MT_WCID_TX_INFO_SET		BIT(31)
+ 
++struct mt76_rx_group_pn {
++	u8 key_mask;
++	u8 pn[4][IEEE80211_NUM_TIDS][6];
++};
++
+ struct mt76_wcid {
+ 	struct mt76_rx_tid __rcu *aggr[IEEE80211_NUM_TIDS];
+ 
+@@ -414,6 +419,7 @@ struct mt76_wcid {
+ 
+ 	u8 rx_check_pn;
+ 	u8 rx_key_pn[IEEE80211_NUM_TIDS + 1][6];
++	struct mt76_rx_group_pn *rx_group_pn;
+ 	u16 cipher;
+ 
+ 	u32 tx_info;
+@@ -774,7 +780,8 @@ struct mt76_rx_status {
+ 		} eht;
+ 	};
+ 
+-	u8 amsdu:1, first_amsdu:1, last_amsdu:1, skip_pn_check:1;
++	u8 amsdu:1, first_amsdu:1, last_amsdu:1, skip_pn_check:1, group:1,
++	   key_id:2;
+ 	u8 rate_idx;
+ 	u8 nss:5, band:3;
+ 	s8 signal;
+@@ -1566,6 +1573,36 @@ void mt76_rx_aggr_stop(struct mt76_dev *dev, struct mt76_wcid *wcid, u8 tid);
+ void mt76_wcid_key_setup(struct mt76_dev *dev, struct mt76_wcid *wcid,
+ 			 struct ieee80211_key_conf *key);
+ 
++static inline bool
++mt76_key_has_rx_pn(struct ieee80211_key_conf *key)
++{
++	switch (key->cipher) {
++	case WLAN_CIPHER_SUITE_CCMP:
++	case WLAN_CIPHER_SUITE_CCMP_256:
++	case WLAN_CIPHER_SUITE_GCMP:
++	case WLAN_CIPHER_SUITE_GCMP_256:
++		return true;
++	default:
++		return false;
++	}
++}
++
++static inline void
++mt76_wcid_rx_group_pn_set(struct mt76_wcid *wcid, struct ieee80211_vif *vif,
++			  struct mt76_rx_group_pn *group_pn)
++{
++	wcid->rx_group_pn = vif->type == NL80211_IFTYPE_STATION ? group_pn : NULL;
++}
++
++static inline struct mt76_wcid *
++mt76_rx_group_wcid(struct mt76_wcid *wcid)
++{
++	if (!wcid || wcid->sta || !wcid->rx_group_pn)
++		return NULL;
++
++	return wcid;
++}
++
+ void mt76_tx_status_lock(struct mt76_dev *dev, struct sk_buff_head *list)
+ 			 __acquires(&dev->status_lock);
+ void mt76_tx_status_unlock(struct mt76_dev *dev, struct sk_buff_head *list)
+-- 
+2.53.0
+

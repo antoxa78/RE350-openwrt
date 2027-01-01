@@ -1,0 +1,31 @@
+From c1ce215cbc36b0ce9ba2c4f73a7860f83d441406 Mon Sep 17 00:00:00 2001
+From: Felix Fietkau <nbd@nbd.name>
+Date: Fri, 10 Jul 2026 13:58:55 +0200
+Subject: [PATCH] wifi-scripts: emit a raw 64-hex PSK unquoted for station mode
+
+A 64-character hex PSK was always quoted, but wpa_supplicant rejects a
+quoted passphrase longer than 63 characters, so the network block failed
+and the STA never associated while netifd still reported the radio up. Emit
+the key unquoted when it is a 64-character raw PMK, matching the AP path.
+The sae_password branch keeps quoting, as SAE passwords are arbitrary
+strings.
+
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+(cherry picked from commit 5b47cec245babf51f946661e924e3be2800b95e2)
+---
+ .../wifi-scripts/files-ucode/usr/share/ucode/wifi/supplicant.uc | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/supplicant.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/supplicant.uc
+index f17aa48cd6e32d..4285c9793f95c9 100644
+--- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/supplicant.uc
++++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/supplicant.uc
+@@ -140,6 +140,8 @@ function setup_sta(data, config) {
+ 
+ 		if (config.mode == 'mesh' || config.auth_type == 'sae')
+ 			config.sae_password = `"${config.key}"`;
++		else if (length(config.key) == 64)
++			config.psk = config.key;
+ 		else
+ 			config.psk = `"${config.key}"`;
+ 

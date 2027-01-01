@@ -1,0 +1,42 @@
+From 88c4e1ba99de9bb70850cc4093ee9e362a3ca44d Mon Sep 17 00:00:00 2001
+From: Felix Fietkau <nbd@nbd.name>
+Date: Wed, 11 Nov 2026 11:02:11 +0100
+Subject: [PATCH] wifi: mt76: put the band node when the MAC address loop ends
+ early
+
+for_each_child_of_node() holds a reference on the current child node.
+mt76_eeprom_override() leaves the loop with a break once it finds the
+band node of the phy, and with a return on -EPROBE_DEFER, without
+of_node_put(). Each probe of a device with band nodes thus leaks one
+node reference per phy.
+
+Use the scoped iterator, which drops the reference on every exit.
+
+Fixes: 65cc3daf2a33 ("wifi: mt76: support per-band MAC addresses from OF child nodes")
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+ eeprom.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/eeprom.c b/eeprom.c
+index bd1fd84..af3c2d2 100644
+--- a/eeprom.c
++++ b/eeprom.c
+@@ -174,12 +174,12 @@ int
+ mt76_eeprom_override(struct mt76_phy *phy)
+ {
+ 	struct mt76_dev *dev = phy->dev;
+-	struct device_node *np = dev->dev->of_node, *band_np;
++	struct device_node *np = dev->dev->of_node;
+ 	bool found_mac = false;
+ 	u32 reg;
+ 	int ret;
+ 
+-	for_each_child_of_node(np, band_np) {
++	for_each_child_of_node_scoped(np, band_np) {
+ 		ret = of_property_read_u32(band_np, "reg", &reg);
+ 		if (ret)
+ 			continue;
+-- 
+2.53.0
+
